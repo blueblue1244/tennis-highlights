@@ -58,6 +58,8 @@ WOMEN_RE = re.compile(r"\bwomen'?s\b|\bladies'?\b|여자|여자부|\bwta\b", re.
 MIXED_RE = re.compile(r"\bmixed\b|혼합", re.I)
 DOUBLES_RE = re.compile(r"\bdoubles\b|복식", re.I)
 YEAR_RE = re.compile(r"(?<!\d)(19[5-9]\d|20[0-4]\d)(?!\d)")
+# videos shorter than this (seconds) are left out; a video whose length is not known yet stays until it is
+MIN_SECONDS = 120
 # several matches in one video: "Round of 16 featuring X, Y and more"; "A Faces B; C & D Clash" counts
 # only when 3+ players are named ("Shelton vs Mannarino; One Of The Best Matches" is one match)
 MULTI_RE = re.compile(r"\bfeaturing\b|\bfeatures?\b|(?:\band|&)\s*(?:many\s+|lots\s+)?more\b", re.I)
@@ -825,6 +827,8 @@ class Classifier:
 
     def classify(self, vid, rec, ch):
         title = rec["t"]
+        if rec.get("d") is not None and rec["d"] < MIN_SECONDS:
+            return None, "too-short"
         clean, reason = self.prefilter(title, ch)
         if not clean:
             return None, reason

@@ -118,8 +118,34 @@ function prepare(data) {
   }
   TOP5 = new Map();
   for (const tour of ['atp', 'wta']) for (const r of (S.meta?.top5?.[tour] || [])) if (r.id) TOP5.set(r.id, { rank: r.rank, tour });
+  assignMatchGroups();
   S.sel = S.sel.filter((id) => P[id]);
   fillLists();
+}
+
+// Videos of one match (same tournament edition, event and both sides) share v._g. The round must match too;
+// a video whose round is unknown joins the match when that pair played only one round there.
+function assignMatchGroups() {
+  const byPair = new Map();
+  for (const v of VIDEOS) {
+    v._g = null;
+    if (v.k !== 'm' || v.mu || !v.tn || !v.yr || v.xa || v.xb || !v.a?.length || !v.b?.length) continue;
+    const a = [...v.a].sort().join('+'), b = [...v.b].sort().join('+');
+    const key = [v.tn, v.yr, v.ev || 'S', a < b ? `${a}|${b}` : `${b}|${a}`].join('~');
+    if (!byPair.has(key)) byPair.set(key, []);
+    byPair.get(key).push(v);
+  }
+  for (const [key, vs] of byPair) {
+    if (vs.length < 2) continue;
+    const rounds = new Set(vs.map((v) => v.rd).filter(Boolean));
+    const groups = new Map();
+    for (const v of vs) {
+      const g = rounds.size <= 1 ? key : `${key}~${v.rd || '?'}`;
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(v);
+    }
+    for (const [g, members] of groups) if (members.length > 1) for (const v of members) v._g = g;
+  }
 }
 
 /* ------------------------------------------------------------ filtering */
@@ -271,7 +297,8 @@ function appUrl(id) {
 const YT_ICON = '<svg viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#ff0033"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg>';
 const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l14-8z"/></svg>';
 
-function card(v) {
+// group: number of videos of the same match, for the card that stands for them
+function card(v, { cls = '', attrs = '', group = 0 } = {}) {
   const t = v.tn && T[v.tn];
   const tn = t ? `${t.n} ${v.yr}` : (v.k === 't' ? `Top Plays ${v.yr || ''}` : (CH[v.ch] || ''));
   const rd = v.rd ? ROUND_LABEL[v.rd] || v.rd : '';
@@ -282,26 +309,154 @@ function card(v) {
   if (v.k === 't') tags.push('<span class="tag top">Top Plays</span>');
   const id = esc(v.id);
   const appLabel = IS_MOBILE ? 'YouTube 앱으로 보기' : 'YouTube에서 보기';
-  return `<article class="card s-${surfaceOf(v)}" data-id="${id}">
+  return `<article class="card s-${surfaceOf(v)}${cls}" data-id="${id}"${attrs}>
   <div class="rb"><span class="tn" title="${esc(tn)}">${esc(tn)}</span>${rd ? `<span class="rd" title="${esc(ROUND_TITLE[v.rd] || rd)}">${esc(rd)}</span>` : ''}<time datetime="${esc(v.at)}">${fmtDate(v.at)}</time></div>
   <div class="pl">${playersLine(v)}</div>
   <div class="media">
     <a class="thumb" href="${webUrl(v.id)}" target="_blank" rel="noopener" aria-label="유튜브에서 열기: ${esc(v.t)}"><img loading="lazy" decoding="async" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""></a>
     <div class="tags">${tags.join('')}</div>
     ${v.dur ? `<span class="dur">${fmtDur(v.dur)}</span>` : ''}
+    ${group ? `<span class="mg-count" aria-hidden="true">${STACK_ICON}${group}</span>` : ''}
     <button class="play" type="button" data-play="${id}" aria-label="이 페이지에서 재생">${PLAY_ICON}</button>
   </div>
   <h3><a href="${webUrl(v.id)}" target="_blank" rel="noopener">${esc(v.t)}</a></h3>
   <a class="app-btn" href="${esc(appUrl(v.id))}" data-app="${id}"${IS_MOBILE ? '' : ' target="_blank" rel="noopener"'}>${YT_ICON}<span>${appLabel}</span></a>
+  ${group ? `<button type="button" class="mg-open" data-mgopen aria-expanded="false">같은 경기 영상 ${group}개${chevron('M6 9.5l6 6 6-6')}</button>` : ''}
 </article>`;
 }
+
+/* ------------------------------------------------------------ same-match groups
+   Phones: the videos of one match sit side by side in a carousel (arrows + dots).
+   Wider screens: one card stands for the match; it folds out a full-width row with every video below its row. */
+const PHONE_MQ = matchMedia('(max-width: 600px)');
+const STACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="13" height="12" rx="2"/><path d="M7 4.5h11.5a2 2 0 0 1 2 2V16"/></svg>';
+const chevron = (d) => `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+// the plain highlight leads, then extended, condensed, the full match, and anything else
+function versionRank(v) {
+  if (v.full) return 4;
+  const t = v.t.toLowerCase();
+  if (t.includes('condensed')) return 3;
+  if (t.includes('extended')) return 2;
+  if (KO_CH.includes(v.ch)) return 1;
+  return /\bhighlights?\b/.test(t) ? 0 : 5;
+}
+function groupItems(list) {
+  const items = [], at = new Map();
+  for (const v of list) {
+    if (v._g && at.has(v._g)) items[at.get(v._g)].push(v);
+    else {
+      if (v._g) at.set(v._g, items.length);
+      items.push([v]);
+    }
+  }
+  for (const vs of items) if (vs.length > 1) vs.sort((x, y) => versionRank(x) - versionRank(y));
+  return items;
+}
+const videoCount = (items) => items.reduce((n, vs) => n + vs.length, 0);
+function matchGroup(vs) {
+  const n = vs.length;
+  const slides = vs.map((v, i) => card(v, {
+    cls: i ? ' slide' : ' slide rep is-active',
+    attrs: ` aria-roledescription="slide" aria-label="${i + 1} / ${n}"`,
+    group: i ? 0 : n,
+  })).join('');
+  const dots = vs.map((_, i) => `<button type="button" class="mg-dot${i ? '' : ' on'}" data-mgdot="${i}" aria-label="${i + 1}번째 영상"${i ? '' : ' aria-current="true"'}></button>`).join('');
+  return `<div class="mgroup" data-ids="${esc(vs.map((v) => v.id).join(','))}" role="group" aria-roledescription="carousel" aria-label="같은 경기 영상 ${n}개">
+  <div class="mg-track">${slides}</div>
+  <div class="mg-nav">
+    <button type="button" class="mg-arrow" data-mgstep="-1" aria-label="이전 영상" disabled>${chevron('M15 5l-7 7 7 7')}</button>
+    <div class="mg-dots">${dots}</div>
+    <button type="button" class="mg-arrow" data-mgstep="1" aria-label="다음 영상">${chevron('M9 5l7 7-7 7')}</button>
+  </div>
+</div>`;
+}
+const gridItem = (vs) => (vs.length > 1 ? matchGroup(vs) : card(vs[0]));
+
+// phone carousel
+function mgGo(group, i) {
+  const track = group.querySelector('.mg-track');
+  const s = track.children[Math.max(0, Math.min(track.children.length - 1, i))];
+  track.scrollTo({ left: s.offsetLeft - (track.clientWidth - s.offsetWidth) / 2, behavior: 'smooth' });
+}
+function mgSync(group) {
+  const track = group.querySelector('.mg-track');
+  const slides = [...track.children];
+  const mid = track.scrollLeft + track.clientWidth / 2;
+  let at = 0, best = Infinity;
+  slides.forEach((s, i) => {
+    const d = Math.abs(s.offsetLeft + s.offsetWidth / 2 - mid);
+    if (d < best) [best, at] = [d, i];
+  });
+  if (Number(group.dataset.i || 0) === at) return;
+  group.dataset.i = at;
+  slides.forEach((s, i) => s.classList.toggle('is-active', i === at));
+  group.querySelectorAll('.mg-dot').forEach((d, i) => {
+    d.classList.toggle('on', i === at);
+    if (i === at) d.setAttribute('aria-current', 'true');
+    else d.removeAttribute('aria-current');
+  });
+  const [prev, next] = group.querySelectorAll('[data-mgstep]');
+  prev.disabled = at === 0;
+  next.disabled = at === slides.length - 1;
+  if (S.playing && group.contains(S.playing) && !slides[at].contains(S.playing)) stopPlaying();
+}
+
+// wider screens: the fold-out row
+let DRAWER = null;
+function matchLabel(v) {
+  const t = v.tn && T[v.tn];
+  const where = [t ? `${t.n} ${v.yr}` : '', v.rd ? ROUND_LABEL[v.rd] || v.rd : ''].filter(Boolean).join(' · ');
+  return [where, `${sideText(v.a, v.xa)} vs ${sideText(v.b, v.xb)}`].filter(Boolean).join(' · ');
+}
+function closeDrawer() {
+  if (!DRAWER) return;
+  const { el, group } = DRAWER;
+  if (S.playing && el.contains(S.playing)) stopPlaying();
+  el.remove();
+  group.classList.remove('open');
+  group.querySelector('[data-mgopen]')?.setAttribute('aria-expanded', 'false');
+  DRAWER = null;
+}
+function placeDrawer() {
+  if (!DRAWER) return;
+  const { el, group } = DRAWER;
+  if (!group.isConnected) return closeDrawer();
+  el.remove();
+  // after the last item on the same row as the group
+  let last = group;
+  for (let n = group.nextElementSibling; n && n.offsetTop === group.offsetTop; n = n.nextElementSibling) last = n;
+  last.after(el);
+  const g = group.parentElement.getBoundingClientRect(), c = group.getBoundingClientRect();
+  el.style.setProperty('--caret', `${Math.round(c.left + c.width / 2 - g.left)}px`);
+}
+function toggleDrawer(group) {
+  const same = DRAWER?.group === group;
+  closeDrawer();
+  if (same) return;
+  const vs = group.dataset.ids.split(',').map((id) => BY_ID.get(id)).filter(Boolean);
+  const el = document.createElement('section');
+  el.className = 'mg-drawer';
+  el.setAttribute('aria-label', `같은 경기 영상 ${vs.length}개`);
+  el.innerHTML = `<div class="mg-head"><b>같은 경기 영상 ${vs.length}개</b><span>${esc(matchLabel(vs[0]))}</span>
+    <button type="button" class="mg-close" data-mgclose aria-label="접기" title="접기">${chevron('M6 14.5l6-6 6 6')}</button></div>
+    <div class="mg-list">${vs.map((v) => card(v, { cls: ' mini' })).join('')}</div>`;
+  DRAWER = { el, group };
+  group.classList.add('open');
+  group.querySelector('[data-mgopen]').setAttribute('aria-expanded', 'true');
+  placeDrawer();
+  const r = el.getBoundingClientRect();
+  if (r.bottom > innerHeight) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
 let PAGED = null;
+const moreLabel = (left) => `더 보기 (${num(left)}개 남음)`;
 function grid(list, { paged = true } = {}) {
-  if (paged) PAGED = list;
-  const shown = paged ? list.slice(0, S.limit) : list;
-  const more = paged && list.length > shown.length
-    ? `<button class="more" type="button" data-more>더 보기 (${num(list.length - shown.length)}개 남음)</button>` : '';
-  return `<div class="grid"${paged ? ' data-paged' : ''}>${shown.map(card).join('')}</div>${more}`;
+  const items = groupItems(list);
+  if (paged) PAGED = items;
+  const shown = paged ? items.slice(0, S.limit) : items;
+  const more = paged && items.length > shown.length
+    ? `<button class="more" type="button" data-more>${moreLabel(videoCount(items.slice(shown.length)))}</button>` : '';
+  return `<div class="grid"${paged ? ' data-paged' : ''}>${shown.map(gridItem).join('')}</div>${more}`;
 }
 const emptyState = (title, sub = '') => `<p class="state"><b>${esc(title)}</b>${esc(sub)}</p>`;
 
@@ -525,6 +680,7 @@ function renderChrome() {
 }
 function render() {
   stopPlaying();
+  closeDrawer();
   renderChrome();
   const view = $('#view');
   if (S.error) {
@@ -559,10 +715,10 @@ function loadMore() {
   if (!PAGED || !g || !btn) return;
   const next = PAGED.slice(S.limit, S.limit + PAGE);
   S.limit += PAGE;
-  g.insertAdjacentHTML('beforeend', next.map(card).join(''));
-  const left = PAGED.length - S.limit;
-  if (left > 0) {
-    btn.textContent = `더 보기 (${num(left)}개 남음)`;
+  g.insertAdjacentHTML('beforeend', next.map(gridItem).join(''));
+  placeDrawer();
+  if (PAGED.length > S.limit) {
+    btn.textContent = moreLabel(videoCount(PAGED.slice(S.limit)));
   } else {
     moreObserver?.disconnect();
     btn.remove();
@@ -941,10 +1097,19 @@ function bind() {
     nav({ view: 'players', sel: toggleSel(b.dataset.top, S.view === 'players' ? S.sel : []) }, { scroll: true });
   });
   $('#view').addEventListener('click', (e) => {
-    const el = e.target.closest('[data-play],[data-more],[data-tile],[data-back],[data-year],[data-ev],[data-player],[data-clearsel],[data-opp],[data-oppall],[data-showall],[data-app]');
+    const el = e.target.closest('[data-play],[data-more],[data-tile],[data-back],[data-year],[data-ev],[data-player],[data-clearsel],[data-opp],[data-oppall],[data-mgopen],[data-mgclose],[data-mgstep],[data-mgdot],[data-showall],[data-app]');
     if (!el) return;
     if (el.hasAttribute('data-opp')) toggleOpp(el);
     else if (el.hasAttribute('data-oppall')) toggleOppAll(el);
+    else if (el.hasAttribute('data-mgopen')) toggleDrawer(el.closest('.mgroup'));
+    else if (el.hasAttribute('data-mgclose')) {
+      const g = DRAWER?.group;
+      closeDrawer();
+      g?.querySelector('[data-mgopen]')?.focus({ preventScroll: true });
+    } else if (el.dataset.mgstep) {
+      const g = el.closest('.mgroup');
+      mgGo(g, Number(g.dataset.i || 0) + Number(el.dataset.mgstep));
+    } else if (el.dataset.mgdot) mgGo(el.closest('.mgroup'), Number(el.dataset.mgdot));
     else if (el.dataset.play) play(el);
     else if (el.hasAttribute('data-more')) loadMore();
     else if (el.dataset.tile) nav({ tn: el.dataset.tile, year: 'all', ev: 'all' }, { scroll: true });
@@ -965,7 +1130,9 @@ function bind() {
       toggleShareMenu(false);
       $('#share-btn').focus();
     } else if (!$('#update-panel').hidden) toggleUpdatePanel(false);
+    else if (DRAWER) closeDrawer();
   });
+  bindMatchGroups();
   bindShare();
   bindReport();
   lockZoom();
@@ -991,6 +1158,42 @@ function bind() {
     render();
   });
 }
+function bindMatchGroups() {
+  const view = $('#view');
+  // phones: a tap on a side card of a carousel brings it to the middle instead of opening it;
+  // wider screens: the thumbnail or title of a match card folds out its videos instead of opening YouTube
+  view.addEventListener('click', (e) => {
+    const slide = e.target.closest('.mg-track > .slide');
+    if (!slide) return;
+    if (PHONE_MQ.matches) {
+      if (slide.classList.contains('is-active')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      mgGo(slide.closest('.mgroup'), [...slide.parentElement.children].indexOf(slide));
+    } else if (e.target.closest('.thumb, h3 a')) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleDrawer(slide.closest('.mgroup'));
+    }
+  }, true);
+  let frame = 0;
+  const dirty = new Set();
+  view.addEventListener('scroll', (e) => {
+    if (!e.target.classList?.contains('mg-track')) return;
+    dirty.add(e.target.parentElement);
+    if (!frame) frame = requestAnimationFrame(() => {
+      frame = 0;
+      for (const g of dirty) if (g.isConnected) mgSync(g);
+      dirty.clear();
+    });
+  }, { capture: true, passive: true });
+  let timer = 0;
+  addEventListener('resize', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => (PHONE_MQ.matches ? closeDrawer() : placeDrawer()), 120);
+  });
+}
+
 function toggleSel(id, current) {
   const sel = [...current];
   const i = sel.indexOf(id);

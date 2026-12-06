@@ -206,6 +206,13 @@ class CompilationsAndFilters(unittest.TestCase):
         v = run("ao", "Novak Djokovic v Roger Federer | Australian Open 2016 Semifinal", dur=3 * 3600)
         self.assertEqual(v.get("full"), 1)
 
+    def test_under_two_minutes_is_left_out(self):
+        title = "Novak Djokovic v Carlos Alcaraz Highlights | Australian Open 2025 Quarterfinal"
+        self.assertIsNone(run("ao", title, dur=119))
+        self.assertIsNone(run("usopen", "Coco Gauff Wins Epic 39-Shot Rally | 2026 US Open", dur=112))
+        self.assertIsNotNone(run("ao", title, dur=120))
+        self.assertIsNotNone(run("ao", title))  # length not fetched yet: kept until it is known
+
 
 class Learning(unittest.TestCase):
     def test_unknown_names_are_learned(self):

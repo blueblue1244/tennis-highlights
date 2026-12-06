@@ -322,6 +322,54 @@ body.embed .play { display: grid; }
 .app-btn svg { width: 20px; height: 14px; }
 .app-btn:hover { background: #ff0033; border-color: #ff0033; color: #fff; }
 
+/* ---------- same-match groups ---------- */
+/* wider screens: the first video stands for the match, the others fold out in a row below */
+.mgroup { display: grid; min-width: 0; }
+.mg-track { display: grid; min-width: 0; }
+.mg-track > .slide:not(.rep) { display: none; }
+.mg-nav { display: none; }
+.mgroup .rep { box-shadow: var(--shadow), 6px 6px 0 -1px var(--panel2), 6px 6px 0 0 var(--line); }
+.mgroup .rep .app-btn { display: none; }
+.mgroup.open .rep { border-color: var(--accent); }
+.mg-count {
+  position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 8px 3px 6px; border-radius: 6px; background: var(--veil); color: #fff;
+  font: 700 13.5px/1 var(--font-cond); letter-spacing: .04em; backdrop-filter: blur(4px); pointer-events: none;
+}
+.mg-count svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.media.playing .mg-count { display: none; }
+.chev { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.mg-open {
+  margin: auto 12px 12px; margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 9px 10px; border-radius: 10px; border: 1px solid var(--accent); background: transparent; color: var(--accent);
+  font-size: 13.5px; font-weight: 700;
+}
+.mg-open .chev { width: 17px; height: 17px; transition: transform .2s ease; }
+.mg-open:hover, .mgroup.open .mg-open { background: var(--accent); color: var(--accent-ink); }
+.mgroup.open .mg-open .chev { transform: rotate(180deg); }
+
+.mg-drawer {
+  grid-column: 1 / -1; position: relative; margin-top: 2px; padding: 14px 16px 16px;
+  border: 1px solid var(--accent); border-radius: var(--radius); background: var(--panel2); box-shadow: var(--shadow);
+  animation: mg-in .18s ease;
+}
+.mg-drawer::before {
+  content: ""; position: absolute; top: -8px; left: calc(var(--caret, 50%) - 7px); width: 14px; height: 14px;
+  background: var(--panel2); border-left: 1px solid var(--accent); border-top: 1px solid var(--accent); transform: rotate(45deg);
+}
+@keyframes mg-in { from { opacity: 0; transform: translateY(-6px); } }
+.mg-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; min-width: 0; }
+.mg-head b { flex: none; font: 700 19px/1 var(--font-cond); letter-spacing: .05em; text-transform: uppercase; }
+.mg-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13.5px; }
+.mg-close {
+  flex: none; margin-left: auto; display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  border-radius: 50%; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink);
+}
+.mg-close .chev { width: 18px; height: 18px; }
+.mg-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 14px; }
+.card.mini .rb, .card.mini .pl { display: none; }
+.card.mini h3 { font-size: 13px; }
+
 /* ---------- tournaments ---------- */
 .group-h {
   display: flex; align-items: center; gap: 12px; margin: 26px 0 12px;
@@ -431,6 +479,34 @@ body.embed .play { display: grid; }
 @media (max-width: 380px) {
   .brand h1 { font-size: 18px; }
   .embed-toggle span:last-child { font-size: 12px; }
+}
+/* phones: the videos of one match in a carousel; the side cards peek in, dimmed and blurred */
+@media (max-width: 600px) {
+  .mgroup { display: block; margin: 0 calc(-1 * var(--pad)); }
+  .mg-track {
+    display: flex; gap: 8px; padding: 2px 12vw 6px; overflow-x: auto; overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory; scrollbar-width: none; position: relative;
+  }
+  .mg-track::-webkit-scrollbar { display: none; }
+  .mg-track > .slide, .mg-track > .slide:not(.rep) {
+    display: flex; flex: 0 0 76vw; scroll-snap-align: center; scroll-snap-stop: always;
+    transition: transform .25s ease, opacity .25s ease, filter .25s ease;
+  }
+  .mg-track > .slide:not(.is-active) { transform: scale(.93); opacity: .5; filter: blur(1.5px); }
+  .mgroup .rep { box-shadow: var(--shadow); }
+  .mgroup .rep .app-btn { display: flex; }
+  .mg-open, .mg-count { display: none; }
+  .mg-nav { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 4px; }
+  .mg-arrow { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; background: none; color: var(--accent); }
+  .mg-arrow .chev { width: 24px; height: 24px; stroke-width: 2.6; }
+  .mg-arrow:disabled { opacity: .28; }
+  .mg-dots { display: flex; align-items: center; }
+  .mg-dot { position: relative; width: 18px; height: 24px; padding: 0; border: 0; background: none; }
+  .mg-dot::before {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted); opacity: .45; transform: translate(-50%, -50%); transition: background .2s, opacity .2s;
+  }
+  .mg-dot.on::before { background: var(--accent); opacity: 1; }
 }
 @media (max-width: 359px) {
   .sel-bar { padding: 10px 12px; }
