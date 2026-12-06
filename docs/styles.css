@@ -38,7 +38,7 @@
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; touch-action: pan-x pan-y; } /* scrolling only: no pinch or double-tap zoom */
 body {
   margin: 0;
   min-height: 100vh;
@@ -122,6 +122,52 @@ button { cursor: pointer; }
 .si-sms { background: #30b955; color: #fff; }
 .si-mail { background: var(--hard); color: #fff; }
 .si-more { background: var(--panel2); color: var(--text); }
+
+/* ---------- bug report ---------- */
+.report-btn {
+  display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px 0 11px;
+  border-radius: 999px; border: 1px solid color-mix(in srgb, #ff4d4f 45%, var(--line));
+  background: color-mix(in srgb, #ff4d4f 10%, var(--panel));
+  font-size: 13.5px; font-weight: 500; white-space: nowrap;
+}
+.report-btn:hover { border-color: #ff4d4f; }
+.report-btn svg, .report .siren { width: 18px; height: 18px; flex: none; fill: none; stroke: #ff4d4f; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.report-btn .dome, .report .siren .dome { fill: color-mix(in srgb, #ff4d4f 35%, transparent); }
+
+.report {
+  width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; overflow: auto;
+  border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--text); box-shadow: var(--shadow);
+}
+.report::backdrop { background: var(--veil); }
+.report form { display: grid; gap: 14px; padding: 18px 20px 20px; }
+.report-head { display: flex; align-items: center; gap: 10px; }
+.report .siren { width: 26px; height: 26px; }
+.report-head h2 { flex: 1; margin: 0; font: 700 23px/1 var(--font-cond); letter-spacing: .06em; text-transform: uppercase; }
+.report-x { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: var(--panel2); }
+.report-x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.report-sub, .report-meta { margin: 0; color: var(--muted); font-size: 13.5px; }
+.report-meta { font-size: 12px; }
+.report-types { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+.report-types legend { padding: 0; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+.report-types label { cursor: pointer; }
+.report-types input { position: absolute; opacity: 0; pointer-events: none; }
+.report-types span { display: inline-block; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel2); font-size: 14px; }
+.report-types input:checked + span { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel)); font-weight: 700; }
+.report-types input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.report-field { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.report-field em { font-style: normal; opacity: .8; }
+.report-field textarea, .report-field input {
+  width: 100%; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.5; resize: vertical;
+}
+.report-field textarea:focus, .report-field input:focus { outline: none; border-color: var(--accent); }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.report-msg { margin: 0; color: #ff6b6b; font-size: 13.5px; }
+.report-msg:empty { display: none; }
+.report-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.report-actions .ghost-btn { min-height: 44px; }
+.primary-btn { white-space: nowrap; min-height: 44px; padding: 0 22px; border: 0; border-radius: 12px; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.primary-btn:disabled { opacity: .6; cursor: default; }
 
 .toast {
   position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 60;
@@ -342,6 +388,11 @@ body.embed .play { display: grid; }
   .top-actions { gap: 8px; }
   .share-btn { width: 36px; padding: 0; justify-content: center; }
   .share-btn span { display: none; }
+  .report-btn { width: 36px; padding: 0; justify-content: center; }
+  .report-btn span { display: none; }
+  .report-btn svg { width: 20px; height: 20px; }
+  .report form { padding: 16px 16px 18px; }
+  .report-actions > button { flex: 1 1 0; }
   .tabs { width: 100%; }
   .tabs button { flex: 1; }
   .filters { width: 100%; }

@@ -590,6 +590,110 @@ function openInApp(e, a) {
   document.addEventListener('visibilitychange', cancel);
 }
 
+/* ------------------------------------------------------------ zoom lock */
+// 모바일에서 손가락으로 확대·축소하지 못하게 합니다. iOS Safari는 viewport 설정(user-scalable=no)을
+// 무시하므로 두 손가락 제스처 자체를 막습니다.
+function lockZoom() {
+  const stop = (e) => e.preventDefault();
+  document.addEventListener('gesturestart', stop, { passive: false });
+  document.addEventListener('gesturechange', stop, { passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+}
+
+/* ------------------------------------------------------------ bug report */
+// 버그 리포트는 운영자의 Google 설문지로 전송되고, 응답은 연결된 Google 스프레드시트에 한 줄씩 쌓입니다.
+// action: 설문지 주소의 .../viewform 을 .../formResponse 로 바꾼 것. fields: 질문별 entry 번호.
+// action 이 비어 있으면 버그 리포트 버튼을 숨깁니다.
+const FEEDBACK = {
+  action: '',
+  fields: { type: '', body: '', contact: '', page: '', device: '' },
+};
+const REPORT_GAP_MS = 20 * 1000; // 연속 전송 방지
+
+function deviceInfo() {
+  const os = IS_IOS ? 'iOS' : IS_ANDROID ? 'Android' : /Windows/i.test(UA) ? 'Windows' : /Mac OS X/i.test(UA) ? 'macOS' : 'PC';
+  const br = /KAKAOTALK/i.test(UA) ? 'KakaoTalk 인앱' : /NAVER/i.test(UA) ? 'NAVER 인앱' : /SamsungBrowser/i.test(UA) ? 'Samsung Internet'
+    : /Edg\//.test(UA) ? 'Edge' : /Firefox|FxiOS/i.test(UA) ? 'Firefox' : /CriOS|Chrome/i.test(UA) ? 'Chrome' : /Safari/i.test(UA) ? 'Safari' : '기타';
+  const ver = (document.querySelector('script[src*="app.js"]')?.getAttribute('src') || '').split('v=')[1] || '';
+  return `${os} · ${br} · ${innerWidth}x${innerHeight} · ${document.documentElement.getAttribute('data-theme')} · app v${ver}`;
+}
+function reportMsg(text) {
+  $('#report .report-msg').textContent = text;
+}
+function openReport() {
+  const dlg = $('#report');
+  reportMsg('');
+  if (typeof dlg.showModal === 'function') dlg.showModal();
+  else dlg.setAttribute('open', '');
+  setTimeout(() => dlg.querySelector('textarea').focus({ preventScroll: true }), 50);
+}
+function closeReport() {
+  const dlg = $('#report');
+  if (typeof dlg.close === 'function') dlg.close();
+  else dlg.removeAttribute('open');
+}
+async function sendReport(form) {
+  const body = form.body.value.trim();
+  if (body.length < 5) {
+    reportMsg('내용을 조금 더 자세히 적어 주세요.');
+    form.body.focus();
+    return;
+  }
+  const done = () => {
+    form.reset();
+    closeReport();
+    toast('보내 주셔서 고마워요! 확인 후 반영할게요');
+  };
+  if (form.website.value) return done(); // 자동 입력 프로그램(스팸)
+  if (!FEEDBACK.action) {
+    reportMsg('아직 접수 창구가 연결되지 않았어요. 잠시 후 다시 시도해 주세요.');
+    return;
+  }
+  const last = Number(localStorage.getItem('reportAt') || 0);
+  if (Date.now() - last < REPORT_GAP_MS) {
+    reportMsg('방금 보내 주셨어요. 잠시 후에 다시 보내 주세요.');
+    return;
+  }
+  const values = {
+    type: form.type.value,
+    body,
+    contact: form.contact.value.trim(),
+    page: location.origin + location.pathname + location.hash,
+    device: deviceInfo(),
+  };
+  const data = new URLSearchParams();
+  for (const [k, entry] of Object.entries(FEEDBACK.fields)) if (entry) data.append(`entry.${entry}`, values[k]);
+  const btn = form.querySelector('[type="submit"]');
+  btn.disabled = true;
+  reportMsg('');
+  btn.textContent = '보내는 중…';
+  try {
+    // Google 설문지는 다른 사이트에 응답 내용을 돌려주지 않으므로(no-cors) 네트워크 오류만 확인합니다.
+    await fetch(FEEDBACK.action, { method: 'POST', mode: 'no-cors', body: data });
+    localStorage.setItem('reportAt', String(Date.now()));
+    done();
+  } catch (err) {
+    reportMsg('보내지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '보내기';
+  }
+}
+function bindReport() {
+  const dlg = $('#report');
+  $('#report-btn').hidden = !FEEDBACK.action;
+  $('#report-btn').addEventListener('click', openReport);
+  dlg.addEventListener('click', (e) => {
+    if (e.target === dlg || e.target.closest('[data-close]')) closeReport(); // 바깥 영역 · 닫기 버튼
+  });
+  $('#report-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendReport(e.target);
+  });
+}
+
 /* ------------------------------------------------------------ share */
 // 카카오 developers 앱의 [JavaScript 키] (웹페이지에 공개되는 키이며, 앱에 등록한 도메인에서만 작동합니다).
 // 비워 두면 휴대폰에서는 기기 공유 창(카카오톡 선택 가능), PC에서는 링크 복사로 대신합니다.
@@ -807,6 +911,8 @@ function bind() {
     } else if (!$('#update-panel').hidden) toggleUpdatePanel(false);
   });
   bindShare();
+  bindReport();
+  lockZoom();
   $('#update-panel').addEventListener('click', (e) => e.stopPropagation());
 
   const embed = $('#embed-toggle');

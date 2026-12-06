@@ -2,7 +2,7 @@
 <html lang="ko" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Tennis Highlights</title>
 <meta name="description" content="Tennis TV · WTA · 4대 그랜드슬램 · tvN SPORTS · ENA SPORTS 테니스 하이라이트를 대회별 · 선수별로 모아 보는 페이지">
 <meta name="theme-color" content="#080b12">
@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=8">
 <script>
   (function () {
     try {
@@ -71,6 +71,10 @@
     </div>
     <button id="theme-toggle" class="icon-btn" type="button" aria-label="라이트/다크 모드 전환">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>
+    </button>
+    <button id="report-btn" class="report-btn" type="button" aria-haspopup="dialog" aria-controls="report" aria-label="버그 리포트" title="버그 리포트 · 의견 보내기" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="dome" d="M6.5 18v-5a5.5 5.5 0 0 1 11 0v5z"/><path d="M4 18h16v3H4z"/><path d="M12 2v2.2M4.2 5.2l1.6 1.6M19.8 5.2l-1.6 1.6M1.8 12.5H4M20 12.5h2.2M10 12a2 2 0 0 1 2-2"/></svg>
+      <span>버그 리포트</span>
     </button>
   </div>
 </header>
@@ -129,8 +133,43 @@
   <p>매일 한국시간 06:00 · 17:00 자동 업데이트 · 랭킹 출처 ESPN</p>
 </footer>
 
+<dialog id="report" class="report" aria-labelledby="report-title">
+  <form id="report-form" novalidate>
+    <div class="report-head">
+      <svg class="siren" viewBox="0 0 24 24" aria-hidden="true"><path class="dome" d="M6.5 18v-5a5.5 5.5 0 0 1 11 0v5z"/><path d="M4 18h16v3H4z"/><path d="M12 2v2.2M4.2 5.2l1.6 1.6M19.8 5.2l-1.6 1.6M1.8 12.5H4M20 12.5h2.2M10 12a2 2 0 0 1 2-2"/></svg>
+      <h2 id="report-title">버그 리포트</h2>
+      <button type="button" class="report-x" data-close aria-label="닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <p class="report-sub">오류, 잘못 분류된 영상, 바라는 기능을 알려 주세요. 보내 주신 내용은 사이트 운영자만 봅니다.</p>
+    <fieldset class="report-types">
+      <legend>종류</legend>
+      <label><input type="radio" name="type" value="버그·오류" checked><span>버그 · 오류</span></label>
+      <label><input type="radio" name="type" value="분류 오류"><span>분류가 틀렸어요</span></label>
+      <label><input type="radio" name="type" value="기능 제안"><span>기능 제안</span></label>
+      <label><input type="radio" name="type" value="기타"><span>기타</span></label>
+    </fieldset>
+    <label class="report-field">
+      <span>내용</span>
+      <textarea name="body" rows="5" maxlength="2000" required placeholder="예: Sinner vs Alcaraz 결승 영상이 WTA로 표시돼요"></textarea>
+    </label>
+    <label class="report-field">
+      <span>연락처 <em>(선택 · 답장을 받고 싶을 때)</em></span>
+      <input name="contact" type="text" maxlength="200" autocomplete="email" placeholder="이메일 등">
+    </label>
+    <input class="hp" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p class="report-meta">지금 보고 있는 화면 주소와 기기 종류(브라우저, 화면 크기)가 함께 전송됩니다.</p>
+    <p class="report-msg" role="alert"></p>
+    <div class="report-actions">
+      <button type="button" class="ghost-btn" data-close>취소</button>
+      <button type="submit" class="primary-btn">보내기</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="app.js?v=5" defer></script>
+<script src="app.js?v=6" defer></script>
 </body>
 </html>
