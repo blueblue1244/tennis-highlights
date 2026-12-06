@@ -368,7 +368,10 @@ body.embed .play { display: grid; }
 .link-btn { border: 0; background: none; color: var(--accent); padding: 4px; font-size: 13.5px; }
 
 /* opponent picker: arrow next to "선택 해제" folds out the players the selected one has faced */
-.sel-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+/* hint + 선택 해제 + arrow wrap as one unit, so they never split across lines */
+.sel-tail { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; }
+.sel-tail .hint { min-width: 0; }
+.sel-actions { display: inline-flex; flex: none; align-items: center; gap: 6px; margin-left: auto; }
 .opp-toggle {
   display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0;
   border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--accent);
@@ -417,10 +420,23 @@ body.embed .play { display: grid; }
   .filters { width: 100%; }
   .filters select { flex: 1; min-width: 0; }
   .grid { gap: 14px; }
+  .sel-bar { gap: 8px; }
+  .sel-tail { gap: 6px; }
+  .sel-bar .hint, .sel-bar .link-btn { font-size: 12.5px; letter-spacing: -.01em; }
+  .sel-bar .link-btn { padding: 4px 2px; }
+  .sel-actions { gap: 4px; }
+  .opp-toggle { width: 28px; height: 28px; }
+  .opp-toggle svg { width: 16px; height: 16px; }
 }
 @media (max-width: 380px) {
   .brand h1 { font-size: 18px; }
   .embed-toggle span:last-child { font-size: 12px; }
+}
+@media (max-width: 359px) {
+  .sel-bar { padding: 10px 12px; }
+  .sel-bar .hint, .sel-bar .link-btn { font-size: 11px; }
+  .opp-toggle { width: 26px; height: 26px; }
+  .opp-toggle svg { width: 15px; height: 15px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

@@ -472,8 +472,7 @@ function renderPlayers() {
     const toggle = one
       ? `<button type="button" class="opp-toggle${open ? ' open' : ''}" data-opp aria-expanded="${open}" aria-controls="opp-panel" aria-label="${oppLabel(open)}" title="${oppLabel(open)}">${ARROW_SVG}</button>` : '';
     selBar = `<div class="sel-bar">${selNames.length === 2 ? '<span class="h2h">H2H</span>' : ''}${chips.join('<span class="vs">vs</span>')}
-      ${one ? '<span class="hint">한 명 더 고르면 맞대결만 보여 줍니다.</span>' : ''}
-      <span class="sel-actions"><button type="button" class="link-btn" data-clearsel>선택 해제</button>${toggle}</span>
+      <span class="sel-tail">${one ? '<span class="hint">한 명 더 고르면 맞대결만 보여 줍니다.</span>' : ''}<span class="sel-actions"><button type="button" class="link-btn" data-clearsel>선택 해제</button>${toggle}</span></span>
       ${one ? oppPanel(selNames[0].id, base, open) : ''}</div>`;
   }
 
