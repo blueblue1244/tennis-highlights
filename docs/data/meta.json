@@ -1,0 +1,65 @@
+{
+ "updated": "2026-12-06T07:49:34Z",
+ "added": 10492,
+ "total": 10492,
+ "version": "b43e9426d02d",
+ "source": "YouTube Data API",
+ "warnings": [],
+ "updates": [
+  {
+   "at": "2026-12-06T07:49:34Z",
+   "n": 10492,
+   "mode": "initial"
+  }
+ ],
+ "top5": {
+  "atp": [
+   {
+    "rank": 1,
+    "id": "alexander-zverev"
+   },
+   {
+    "rank": 2,
+    "id": "jannik-sinner"
+   },
+   {
+    "rank": 3,
+    "id": "carlos-alcaraz"
+   },
+   {
+    "rank": 4,
+    "id": "ben-shelton"
+   },
+   {
+    "rank": 5,
+    "id": "daniil-medvedev"
+   }
+  ],
+  "wta": [
+   {
+    "rank": 1,
+    "id": "elena-rybakina"
+   },
+   {
+    "rank": 2,
+    "id": "mirra-andreeva"
+   },
+   {
+    "rank": 3,
+    "id": "aryna-sabalenka"
+   },
+   {
+    "rank": 4,
+    "id": "coco-gauff"
+   },
+   {
+    "rank": 5,
+    "id": "jessica-pegula"
+   }
+  ]
+ },
+ "rankings": {
+  "atp": "2026-11-26T08:00Z",
+  "wta": "2026-11-26T08:00Z"
+ }
+}
