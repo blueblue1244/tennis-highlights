@@ -1,10 +1,10 @@
 {
- "generated": "2026-12-06T09:00:27Z",
+ "generated": "2026-12-06T16:49:16Z",
  "per_channel": {
   "ao": {
    "excluded-word": 1025,
    "no-match": 337,
-   "ok": 2148,
+   "ok": 2149,
    "too-short": 133,
    "vs-unresolved": 2
   },
@@ -24,7 +24,7 @@
   "tennistv": {
    "excluded-word": 109,
    "no-match": 264,
-   "ok": 2344,
+   "ok": 2345,
    "too-short": 20,
    "vs-unresolved": 4
   },
@@ -38,7 +38,7 @@
   "usopen": {
    "excluded-word": 627,
    "no-match": 198,
-   "ok": 1963,
+   "ok": 1964,
    "too-short": 79,
    "vs-unresolved": 2
   },
@@ -283,6 +283,7 @@
   "Manuel Guinard",
   "Marc-Andrea Huesler",
   "Marcel Latak",
+  "Marcelo Rios",
   "Marcos Baghdatis",
   "Maria Lourdes Carle",
   "Maria Mateas",
@@ -328,6 +329,7 @@
   "Patrick Rafter",
   "Pavel Kotov",
   "Pavle Marinkov",
+  "Petr Korda",
   "Petra Martic",
   "Philip Sekulic",
   "Philipp Kohlschreiber",
