@@ -424,7 +424,7 @@ function renderPlayers() {
 
   let results = '';
   if (selNames.length) {
-    const sets = S.sel.map((id) => new Set([id]));
+    const sets = S.sel.map((id) => ({ ids: new Set([id]), q: '' }));
     const list = base.filter((v) => matchPlayers(v, sets) && (sets.length === 1 || v.k === 'm'));
     const title = selNames.length === 2 ? `${selNames[0].s} vs ${selNames[1].s}` : selNames[0].n;
     results = `<div class="result-head"><h2>${esc(title)}</h2><span class="cnt">${selNames.length === 2 ? '맞대결 ' : ''}영상 ${num(list.length)}개</span></div>` +
@@ -590,6 +590,151 @@ function openInApp(e, a) {
   document.addEventListener('visibilitychange', cancel);
 }
 
+/* ------------------------------------------------------------ share */
+// 카카오톡으로 바로 보내려면 developers.kakao.com 에서 앱을 만들고 [JavaScript 키]를 아래에 넣습니다.
+// 비어 있으면 휴대폰에서는 기기 공유 창(카카오톡 선택 가능), PC에서는 링크 복사로 대신합니다.
+const KAKAO_JS_KEY = '';
+const KAKAO_SDK = {
+  src: 'https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js',
+  integrity: 'sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj',
+};
+let kakaoLoading = null;
+let toastTimer = null;
+
+function shareContext() {
+  if (S.view === 'tournaments' && S.tn) {
+    const info = tileInfo(S.tn);
+    if (info) return [info.name, info.tourLabel, S.year !== 'all' ? S.year : ''].filter(Boolean).join(' ');
+  }
+  if (S.view === 'players' && S.sel.length) return S.sel.map((id) => P[id]?.n).filter(Boolean).join(' vs ');
+  return [S.tq.trim(), S.pq.trim()].filter(Boolean).join(' · ');
+}
+function shareData() {
+  const page = location.origin + location.pathname;
+  const ctx = shareContext();
+  return {
+    ctx,
+    url: page + location.hash,
+    image: new URL('og.png', page).href,
+    title: ctx ? `${ctx} — Tennis Highlights` : 'Tennis Highlights',
+    text: ctx ? `${ctx} 테니스 하이라이트 모음` : '투어 · 그랜드슬램 테니스 하이라이트를 대회별 · 선수별로 모아 보기',
+  };
+}
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.hidden = false;
+  requestAnimationFrame(() => el.classList.add('show'));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.classList.remove('show');
+    toastTimer = setTimeout(() => { el.hidden = true; }, 250);
+  }, 2800);
+}
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (err) { /* fall back below */ }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;top:-1000px;opacity:0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+  ta.remove();
+  return ok;
+}
+function loadKakao() {
+  if (!KAKAO_JS_KEY) return Promise.resolve(null);
+  kakaoLoading ||= new Promise((resolve) => {
+    const s = document.createElement('script');
+    s.src = KAKAO_SDK.src;
+    s.integrity = KAKAO_SDK.integrity;
+    s.crossOrigin = 'anonymous';
+    s.async = true;
+    s.onload = () => {
+      try {
+        if (!window.Kakao.isInitialized()) window.Kakao.init(KAKAO_JS_KEY);
+        resolve(window.Kakao);
+      } catch (err) { resolve(null); }
+    };
+    s.onerror = () => resolve(null);
+    document.head.appendChild(s);
+  });
+  return kakaoLoading;
+}
+function kakaoSend(d) {
+  const K = window.Kakao;
+  if (!K || !K.Share || !K.isInitialized()) return false;
+  const link = { mobileWebUrl: d.url, webUrl: d.url };
+  K.Share.sendDefault({
+    objectType: 'feed',
+    content: { title: d.title, description: d.text, imageUrl: d.image, imageWidth: 1200, imageHeight: 630, link },
+    buttons: [{ title: '하이라이트 보기', link }],
+  });
+  return true;
+}
+async function nativeShare(d) {
+  try {
+    await navigator.share({ title: d.title, text: d.text, url: d.url });
+  } catch (err) { /* closed by the user */ }
+}
+async function shareTo(kind) {
+  const d = shareData();
+  if (kind === 'copy') {
+    toast(await copyText(d.url) ? '링크를 복사했어요' : '복사하지 못했어요. 주소창의 주소를 복사해 주세요');
+  } else if (kind === 'kakao') {
+    if (KAKAO_JS_KEY && (kakaoSend(d) || (await loadKakao() && kakaoSend(d)))) return;
+    if (IS_MOBILE && navigator.share) return nativeShare(d);
+    toast(await copyText(d.url) ? '링크를 복사했어요. 카카오톡 대화창에 붙여넣어 보내세요' : '복사하지 못했어요. 주소창의 주소를 복사해 주세요');
+  } else if (kind === 'sms') {
+    location.href = `sms:${IS_IOS ? '&' : '?'}body=${encodeURIComponent(`${d.title}\n${d.url}`)}`;
+  } else if (kind === 'mail') {
+    location.href = `mailto:?subject=${encodeURIComponent(d.title)}&body=${encodeURIComponent(`${d.text}\n${d.url}`)}`;
+  } else if (kind === 'more') {
+    await nativeShare(d);
+  }
+}
+function toggleShareMenu(force) {
+  const menu = $('#share-menu');
+  const open = force ?? menu.hidden;
+  menu.hidden = !open;
+  $('#share-btn').setAttribute('aria-expanded', String(open));
+  if (open) {
+    const { ctx } = shareData();
+    $('#share-what').textContent = ctx ? ` · ${ctx}` : '';
+    loadKakao();
+    menu.querySelector('button:not([hidden])')?.focus({ preventScroll: true });
+  }
+}
+function bindShare() {
+  $('[data-share="sms"]').hidden = !IS_MOBILE;
+  $('[data-share="more"]').hidden = !navigator.share;
+  $('#share-btn').addEventListener('click', () => toggleShareMenu());
+  $('#share-menu').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-share]');
+    if (!b) return;
+    toggleShareMenu(false);
+    $('#share-btn').focus({ preventScroll: true });
+    shareTo(b.dataset.share);
+  });
+  $('#share-menu').addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = [...$('#share-menu').querySelectorAll('button:not([hidden])')];
+    const i = items.indexOf(document.activeElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+  });
+  document.addEventListener('click', (e) => {
+    if (!$('#share-menu').hidden && !e.target.closest('.share')) toggleShareMenu(false);
+  });
+}
+
 /* ------------------------------------------------------------ lists */
 function fillLists() {
   const tOpts = new Set();
@@ -655,8 +800,13 @@ function bind() {
   });
   $('#update-chip').addEventListener('click', () => toggleUpdatePanel());
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('#update-panel').hidden) toggleUpdatePanel(false);
+    if (e.key !== 'Escape') return;
+    if (!$('#share-menu').hidden) {
+      toggleShareMenu(false);
+      $('#share-btn').focus();
+    } else if (!$('#update-panel').hidden) toggleUpdatePanel(false);
   });
+  bindShare();
   $('#update-panel').addEventListener('click', (e) => e.stopPropagation());
 
   const embed = $('#embed-toggle');
