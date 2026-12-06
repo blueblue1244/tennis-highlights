@@ -366,9 +366,15 @@ body.embed .play { display: grid; }
   border-radius: 50%; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink);
 }
 .mg-close .chev { width: 18px; height: 18px; }
-.mg-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 14px; }
+/* the cards in the row are 80% as wide as the match card (--mini is set from it) */
+.mg-list { display: grid; grid-template-columns: repeat(auto-fill, min(100%, var(--mini, 260px))); justify-content: start; gap: 16px; }
 .card.mini .rb, .card.mini .pl { display: none; }
-.card.mini h3 { font-size: 13px; }
+/* a playing video of a match stays on screen even when the page switches to this layout mid-play
+   (a phone turned sideways for fullscreen): it takes the place of the match card */
+@media (min-width: 601px) {
+  .mgroup.has-playing .mg-track > .slide { display: none; }
+  .mgroup.has-playing .mg-track > .slide.is-playing { display: flex; }
+}
 
 /* ---------- tournaments ---------- */
 .group-h {
@@ -493,6 +499,8 @@ body.embed .play { display: grid; }
     transition: transform .25s ease, opacity .25s ease, filter .25s ease;
   }
   .mg-track > .slide:not(.is-active) { transform: scale(.93); opacity: .5; filter: blur(1.5px); }
+  /* the card in the middle (and one playing a video) carries no transform or filter, so fullscreen works */
+  .mg-track > .slide.is-active, .mg-track > .slide.is-playing { transform: none; opacity: 1; filter: none; }
   .mgroup .rep { box-shadow: var(--shadow); }
   .mgroup .rep .app-btn { display: flex; }
   .mg-open, .mg-count { display: none; }

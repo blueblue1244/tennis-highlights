@@ -373,13 +373,33 @@ function matchGroup(vs) {
 const gridItem = (vs) => (vs.length > 1 ? matchGroup(vs) : card(vs[0]));
 
 // phone carousel
-function mgGo(group, i) {
+const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function mgGo(group, i, behavior = 'smooth') {
   const track = group.querySelector('.mg-track');
   const s = track.children[Math.max(0, Math.min(track.children.length - 1, i))];
-  track.scrollTo({ left: s.offsetLeft - (track.clientWidth - s.offsetWidth) / 2, behavior: 'smooth' });
+  track.scrollTo({ left: s.offsetLeft - (track.clientWidth - s.offsetWidth) / 2, behavior });
+}
+// after the screen changed size (rotation, leaving fullscreen) keep the same card in the middle
+function mgRecenter() {
+  if (isFullscreen() || !PHONE_MQ.matches) return;
+  for (const g of document.querySelectorAll('#view .mgroup')) {
+    const w = g.querySelector('.mg-track').clientWidth;
+    if (g.dataset.w && Number(g.dataset.w) !== w) {
+      g.dataset.w = w;
+      mgGo(g, Number(g.dataset.i || 0), 'auto');
+    }
+  }
 }
 function mgSync(group) {
+  // a video going fullscreen resizes the page and moves the track: that is not a swipe to another card
+  if (isFullscreen() || !PHONE_MQ.matches) return;
   const track = group.querySelector('.mg-track');
+  if (group.dataset.w && Number(group.dataset.w) !== track.clientWidth) {
+    group.dataset.w = track.clientWidth;
+    mgGo(group, Number(group.dataset.i || 0), 'auto');
+    return;
+  }
+  group.dataset.w = track.clientWidth;
   const slides = [...track.children];
   const mid = track.scrollLeft + track.clientWidth / 2;
   let at = 0, best = Infinity;
@@ -418,14 +438,24 @@ function closeDrawer() {
   DRAWER = null;
 }
 function placeDrawer() {
-  if (!DRAWER) return;
+  // never move the row while one of its videos is fullscreen: moving an iframe reloads it
+  if (!DRAWER || isFullscreen()) return;
   const { el, group } = DRAWER;
   if (!group.isConnected) return closeDrawer();
-  el.remove();
-  // after the last item on the same row as the group
+  el.style.setProperty('--mini', `${Math.round(group.offsetWidth * 0.8)}px`);
+  // it goes after the last item on the same row as the group (measured as if the row were not there)
+  el.style.display = 'none';
   let last = group;
-  for (let n = group.nextElementSibling; n && n.offsetTop === group.offsetTop; n = n.nextElementSibling) last = n;
-  last.after(el);
+  for (let n = group.nextElementSibling; n; n = n.nextElementSibling) {
+    if (n === el) continue;
+    if (n.offsetTop !== group.offsetTop) break;
+    last = n;
+  }
+  el.style.display = '';
+  if (last.nextElementSibling !== el) {
+    if (S.playing && el.contains(S.playing)) stopPlaying();
+    last.after(el);
+  }
   const g = group.parentElement.getBoundingClientRect(), c = group.getBoundingClientRect();
   el.style.setProperty('--caret', `${Math.round(c.left + c.width / 2 - g.left)}px`);
 }
@@ -774,6 +804,10 @@ function stopPlaying() {
     S.playing.innerHTML = S.playing.dataset.html;
     S.playing.classList.remove('playing');
   }
+  if (S.playing) {
+    S.playing.closest('.card')?.classList.remove('is-playing');
+    S.playing.closest('.mgroup')?.classList.remove('has-playing');
+  }
   S.playing = null;
 }
 function play(btn) {
@@ -782,6 +816,9 @@ function play(btn) {
   stopPlaying();
   media.dataset.html = media.innerHTML;
   media.classList.add('playing');
+  // a carousel card that is playing stays shown even if the layout flips (phone turned sideways for fullscreen)
+  media.closest('.card')?.classList.add('is-playing');
+  media.closest('.mgroup')?.classList.add('has-playing');
   media.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1" title="YouTube 영상" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   S.playing = media;
 }
@@ -1188,10 +1225,22 @@ function bindMatchGroups() {
     });
   }, { capture: true, passive: true });
   let timer = 0;
+  const relayout = () => {
+    if (isFullscreen()) return;
+    if (PHONE_MQ.matches) closeDrawer();
+    else placeDrawer();
+    mgRecenter();
+  };
   addEventListener('resize', () => {
     clearTimeout(timer);
-    timer = setTimeout(() => (PHONE_MQ.matches ? closeDrawer() : placeDrawer()), 120);
+    timer = setTimeout(relayout, 120);
   });
+  for (const type of ['fullscreenchange', 'webkitfullscreenchange']) {
+    document.addEventListener(type, () => {
+      clearTimeout(timer);
+      if (!isFullscreen()) timer = setTimeout(relayout, 150);
+    });
+  }
 }
 
 function toggleSel(id, current) {
