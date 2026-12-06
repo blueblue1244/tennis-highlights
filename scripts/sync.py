@@ -122,7 +122,7 @@ def main():
         print("  ! " + msg)
 
     # 1) fetch
-    raw_by_ch, new_by_ch = {}, Counter()
+    raw_by_ch, new_by_ch, new_ids = {}, Counter(), set()
     for ch in channels:
         raw = load_raw(ch["key"])
         if not args.no_fetch:
@@ -150,6 +150,7 @@ def main():
                 if old is None:
                     raw[it["id"]] = {"t": it["t"], "p": it["p"]}
                     new_by_ch[ch["key"]] += 1
+                    new_ids.add(it["id"])
                 elif old["t"] != it["t"]:
                     old["t"] = it["t"]
             save_raw(ch["key"], raw)
@@ -249,7 +250,8 @@ def main():
 
     prev_ids = {v["id"] for v in read_json(OUT / "videos.json", {}).get("videos", [])}
     meta_prev = read_json(OUT / "meta.json", {})
-    added = [v for v in videos if v["id"] not in prev_ids]
+    # "new" = uploads first seen in this run; old videos that only pass after a rule change are not news
+    added = [v for v in videos if v["id"] not in prev_ids and (not prev_ids or v["id"] in new_ids)]
     run_at = now_iso()
     entry = {"at": run_at, "n": len(added)}
     if not prev_ids:
@@ -261,12 +263,18 @@ def main():
     updates = [entry] + meta_prev.get("updates", [])
 
     write_text(OUT / "videos.json", body + "\n")
+    n_added = len(added)
+    source = "YouTube Data API" if key and not api_dead else "RSS"
+    if args.no_fetch and meta_prev.get("updated"):
+        # re-classification only: keep the last real update time and its news list
+        run_at, n_added, updates = meta_prev["updated"], meta_prev.get("added", 0), meta_prev.get("updates", [])
+        source = meta_prev.get("source", source)
     meta = {
         "updated": run_at,
-        "added": len(added),
+        "added": n_added,
         "total": len(videos),
         "version": version,
-        "source": "YouTube Data API" if key and not api_dead else "RSS",
+        "source": source,
         "warnings": warnings,
         "updates": updates[:KEEP_UPDATES],
         "top5": top5,

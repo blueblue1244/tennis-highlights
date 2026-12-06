@@ -16,12 +16,12 @@ const ROUND_ORDER = { F: 0, BR: 0.5, SF: 1, QF: 2, R16: 3, '4R': 3, R32: 4, '3R'
 const GROUPS = [
   ['GS', 'Grand Slam'], ['ATP1000', 'ATP Masters 1000'], ['WTA1000', 'WTA 1000'], ['ATP500', 'ATP 500'], ['WTA500', 'WTA 500'],
   ['FINALS', 'Finals'], ['TEAM', 'Team Events & Olympics'], ['ATP250', 'ATP 250'], ['WTA250', 'WTA 250'],
-  ['EXH', 'Exhibitions'], ['OTHER', '기타 · 대회 미분류'],
+  ['CH', 'Challenger · ITF'], ['EXH', 'Exhibitions'], ['OTHER', '기타 · 대회 미분류'],
 ];
 const GROUP_LABEL = Object.fromEntries(GROUPS);
 const TIER_WORDS = {
   GS: 'grandslam 그랜드슬램 메이저 major', 1000: 'masters 마스터스 1000', 500: '500', 250: '250',
-  FINALS: 'finals 파이널스', TEAM: 'team 팀 단체전', EXH: 'exhibition 이벤트 시범',
+  FINALS: 'finals 파이널스', TEAM: 'team 팀 단체전', EXH: 'exhibition 이벤트 시범', CH: 'challenger 챌린저', ITF: 'itf',
 };
 const KO_CH = ['tvn', 'ena'];
 const PAGE = 48;
@@ -64,7 +64,8 @@ function surfaceOf(v) {
 }
 function tierGroup(tour, tier) {
   if (tier === 'GS') return 'GS';
-  if (['FINALS', 'TEAM', 'EXH'].includes(tier)) return tier;
+  if (['FINALS', 'TEAM', 'EXH', 'CH'].includes(tier)) return tier;
+  if (tier === 'ITF') return 'CH';
   return tour.toUpperCase() + tier;
 }
 function tileKeys(v) {
@@ -108,6 +109,8 @@ function prepare(data) {
   }
   for (const v of VIDEOS) {
     v._p = [...(v.a || []), ...(v.b || [])];
+    v._xa = v.xa ? squash(v.xa) : '';
+    v._xb = v.xb ? squash(v.xb) : '';
     v._tiles = tileKeys(v);
     BY_ID.set(v.id, v);
     for (const pid of v._p) if (P[pid]) P[pid]._cnt++;
@@ -136,7 +139,7 @@ function parsePlayerQuery(q) {
     const words = terms[0].split(/\s+/);
     if (words.every((w) => playersMatching(w)?.size)) terms = words;
   }
-  return terms.slice(0, 2).map((t) => playersMatching(t) || new Set());
+  return terms.slice(0, 2).map((t) => ({ ids: playersMatching(t) || new Set(), q: squash(t) }));
 }
 function parseTournamentQuery(q) {
   q = q.trim();
@@ -147,12 +150,16 @@ function parseTournamentQuery(q) {
   return { year, text };
 }
 const has = (arr, set) => (arr || []).some((x) => set.has(x));
-function matchPlayers(v, sets) {
-  if (!sets) return true;
-  if (sets.length === 1) return has(v._p, sets[0]);
-  const [s1, s2] = sets;
-  if (v.a && v.b) return (has(v.a, s1) && has(v.b, s2)) || (has(v.a, s2) && has(v.b, s1));
-  return has(v._p, s1) && has(v._p, s2);
+// a side matches a search term by player id, or by the raw name text of players we could not identify
+const sideHas = (ids, raw, term) => has(ids, term.ids) || (term.q.length >= 2 && !!raw && raw.includes(term.q));
+function matchPlayers(v, terms) {
+  if (!terms) return true;
+  const A = (t) => sideHas(v.a, v._xa, t), B = (t) => sideHas(v.b, v._xb, t);
+  if (terms.length === 1) return A(terms[0]) || B(terms[0]);
+  const [t1, t2] = terms;
+  if ((v.a || v.xa) && (v.b || v.xb)) return (A(t1) && B(t2)) || (A(t2) && B(t1));
+  if (v.mu) return false; // several different matches in one video: not a head-to-head
+  return has(v._p, t1.ids) && has(v._p, t2.ids);
 }
 function makeFilter({ ignorePlayerQuery = false } = {}) {
   const tq = parseTournamentQuery(S.tq);
@@ -228,17 +235,24 @@ function nameHtml(pid) {
   const top = isTop5(pid);
   return `<span class="who">${top ? `<b class="rk" title="${top.tour.toUpperCase()} 랭킹 ${top.rank}위">#${top.rank}</b>` : ''}${esc(p.s)}</span>`;
 }
-function sideHtml(ids) {
-  return ids.map(nameHtml).join('<span class="pair-sep">/</span>');
+function sideHtml(ids, raw, sep = '/') {
+  const parts = (ids || []).map(nameHtml);
+  if (raw) for (const r of raw.split('/')) parts.push(`<span class="who raw" title="선수 사전에 없는 이름">${esc(r)}</span>`);
+  return parts.join(`<span class="pair-sep">${sep}</span>`);
 }
 function playersLine(v) {
   if (v.k === 't') {
     const who = (v.a || []).map(nameHtml).join(' ');
     return `<span class="tp">Top Plays</span>${who}`;
   }
-  if (v.a && v.b) return `${sideHtml(v.a)}<span class="vs">vs</span>${sideHtml(v.b)}`;
-  if (v.a) return sideHtml(v.a);
+  if (v.mu) return `<span class="tp">Multi</span>${sideHtml(v.a, null, '·')}`;
+  const left = sideHtml(v.a, v.xa), right = sideHtml(v.b, v.xb);
+  if (left && right) return `${left}<span class="vs">vs</span>${right}`;
+  if (left || right) return left || right;
   return `<span class="muted">${esc(CH[v.ch] || '')}</span>`;
+}
+function sideText(ids, raw) {
+  return [...(ids || []).map((x) => P[x]?.s).filter(Boolean), ...(raw ? raw.split('/') : [])].join('/');
 }
 function evTag(v) {
   if (v.k === 't') return '';
@@ -514,7 +528,8 @@ function renderUpdateChip() {
 function updateLine(v) {
   const t = v.tn && T[v.tn];
   const where = [t ? `${t.n} ${v.yr}` : (v.k === 't' ? 'Top Plays' : ''), v.rd ? ROUND_LABEL[v.rd] : ''].filter(Boolean).join(' · ');
-  const who = v.a && v.b ? `${v.a.map((x) => P[x]?.s).join('/')} vs ${v.b.map((x) => P[x]?.s).join('/')}` : (v.a || []).map((x) => P[x]?.s).join(', ');
+  const l = sideText(v.a, v.xa), r = sideText(v.b, v.xb);
+  const who = v.mu ? (v.a || []).map((x) => P[x]?.s).join(', ') : (l && r ? `${l} vs ${r}` : l || r);
   return `<li><a href="${webUrl(v.id)}" target="_blank" rel="noopener"><span class="meta">${esc(CH[v.ch] || '')}</span><span class="what">${esc([where, who].filter(Boolean).join(' — ') || v.t)}</span></a></li>`;
 }
 function renderUpdatePanel() {

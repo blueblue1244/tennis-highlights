@@ -83,7 +83,71 @@ class MatchHighlights(unittest.TestCase):
         self.assertEqual((v["tn"], v["rd"]), ("atp-finals", "RR"))
 
 
+class MultiAndEdgeCases(unittest.TestCase):
+    def test_semicolon_two_matches_is_multi(self):
+        v = run("tennistv", "Muller vs Munar; Nishikori vs Shang; | Hong Kong Semi-Finals Highlights")
+        self.assertEqual((v["k"], v.get("mu"), v["tn"], v["rd"]), ("m", 1, "hong-kong", "SF"))
+        self.assertGreaterEqual(len(v["a"]), 3)
+
+    def test_semicolon_one_match_is_not_multi(self):
+        v = run("tennistv", "Shelton vs Mannarino; One Of The BEST MATCHES Of The Season | Paris 2025 Highlights")
+        self.assertNotIn("mu", v)
+        self.assertEqual((v["a"], v["b"]), ([pid("Ben Shelton")], [pid("Adrian Mannarino")]))
+
+    def test_featuring_list_with_city_surname(self):
+        v = run("wta", "Day 2 in Tokyo featuring Osaka, Swiatek and more | WTA Match Highlights")
+        self.assertEqual((v["k"], v.get("mu"), v["tn"]), ("m", 1, "tokyo"))
+        self.assertIn(pid("Naomi Osaka"), v["a"])
+
+    def test_in_action_list_is_multi(self):
+        v = run("tennistv", "Khachanov vs Nishikori, Fils, Norrie and Sonego In Action | Hong Kong Day 3 Highlights")
+        self.assertEqual(v.get("mu"), 1)
+
+    def test_city_word_is_place(self):
+        v = run("tennistv", "Kei Nishikori vs Alexandre Muller For The Title! | Hong Kong Final 2025 Highlights")
+        self.assertEqual((v["tn"], v["rd"], v["a"], v["b"]),
+                         ("hong-kong", "F", [pid("Kei Nishikori")], [pid("Alexandre Muller")]))
+
+    def test_unknown_player_keeps_raw_name(self):
+        v = run("tennistv", "Zork Blorpman vs Jannik Sinner | Rome 2025 Highlights")
+        self.assertEqual((v["k"], v.get("xa"), v["b"]), ("m", "Zork Blorpman", [pid("Jannik Sinner")]))
+        self.assertNotIn("a", v)
+
+    def test_other_first_name_is_someone_else(self):
+        v = run("ao", "Carlos Taberner v Billy Harris Highlights | Australian Open 2025 Qualifying Second Round")
+        self.assertNotIn("b", v)
+        self.assertEqual((v.get("xb"), v["rd"]), ("Billy Harris", "Q"))
+
+    def test_compound_surname_suffix(self):
+        v = run("wta", "Bouzas Maneiro vs. Sorribes Tormo | 2025 Madrid Second Round | WTA Match Highlights")
+        self.assertEqual((v["a"], v["b"]), ([pid("Jessica Bouzas Maneiro")], [pid("Sara Sorribes Tormo")]))
+
+    def test_advance_phrases(self):
+        v = run("wimbledon", "Fritz flies into the quarters | Taylor Fritz vs Jordan Thompson | Highlights | Wimbledon 2025")
+        self.assertEqual(v["rd"], "R16")
+        v = run("tennistv", "Tommy Paul Battles Adrian Mannarino For A Place In Round 3 | Miami 2026 Highlights")
+        self.assertEqual(v["rd"], "R64")
+
+    def test_year_marks_the_tournament(self):
+        v = run("tennistv", "Carlos Alcaraz vs Jannik Sinner: First Meeting Since US Open Final | Beijing 2025 Final Highlights")
+        self.assertEqual((v["tn"], v["rd"]), ("beijing", "F"))
+
+
 class Korean(unittest.TestCase):
+    def test_tvn_day_match_without_highlight_word(self):
+        v = run("tvn", "[ATP 파이널스 토리노] DAY 3 카를로스 알카라스 vs 테일러 프리츠")
+        self.assertEqual((v["k"], v["tn"], v["a"], v["b"]),
+                         ("m", "atp-finals", [pid("Carlos Alcaraz")], [pid("Taylor Fritz")]))
+
+    def test_tvn_seoul_challenger(self):
+        v = run("tvn", "[ATP 100 서울오픈 챌린저] 단식 결승 시마부쿠로 쇼 vs 콜먼 웡")
+        self.assertEqual((v["tn"], v["rd"], v["tour"]), ("seoul-challenger", "F", "atp"))
+
+    def test_ena_comma_doubles(self):
+        v = run("ena", "[2026 데이비스컵 2차 최종 본선 진출전]남지성,박의성 VS 발리지,수레시 #하이라이트")
+        self.assertEqual((v["ev"], v["tn"]), ("D", "davis-cup"))
+        self.assertEqual(set(v["a"]), {pid("Ji Sung Nam"), pid("Uisung Park")})
+
     def test_ena_davis_cup_doubles(self):
         v = run("ena", "[2026 데이비스컵 FINALS] 결승 이탈리아vs스페인 복식 〡L.무세티XA.바바소리 vs C.알카라스XM.그라놀러스")
         self.assertEqual((v["tn"], v["rd"], v["ev"], v["yr"]), ("davis-cup", "F", "D", 2026))
