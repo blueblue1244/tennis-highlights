@@ -35,6 +35,7 @@ const S = {
   meta: null, data: null, error: null,
   view: 'latest', tn: null, sel: [], tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', year: 'all', ev: 'all',
   limit: PAGE, showAll: { atp: false, wta: false, etc: false }, playing: null,
+  oppOpen: null, // id of the single selected player whose opponent picker is expanded
 };
 let P = {}, T = {}, CH = {}, VIDEOS = [], BY_ID = new Map(), TOP5 = new Map();
 
@@ -216,6 +217,7 @@ function parseHash() {
   S.ev = q.get('ev') || 'all';
 }
 function nav(patch, { push = true, scroll = false } = {}) {
+  if ('sel' in patch) S.oppOpen = null; // a new selection starts with the opponent picker folded
   Object.assign(S, patch);
   S.limit = PAGE;
   const h = buildHash();
@@ -400,6 +402,54 @@ function chipList(players, tourKey) {
     ? `<button type="button" class="link-btn" data-showall="${tourKey}">${all ? '접기' : `모두 보기 (${players.length}명)`}</button>` : '';
   return `<div class="chips">${chips}${more}</div>`;
 }
+
+// Players who faced `id` in a match video, counted the same way the head-to-head view counts them
+function opponentsOf(id, base) {
+  const cnt = new Map();
+  for (const v of base) {
+    if (v.k !== 'm') continue;
+    let opp = null;
+    if ((v.a || v.xa) && (v.b || v.xb)) {
+      if ((v.a || []).includes(id)) opp = v.b;
+      else if ((v.b || []).includes(id)) opp = v.a;
+    } else if (!v.mu && v._p.includes(id)) opp = v._p;
+    for (const pid of new Set(opp || [])) if (pid !== id && P[pid]) cnt.set(pid, (cnt.get(pid) || 0) + 1);
+  }
+  return [...cnt].map(([pid, n]) => ({ p: P[pid], n }))
+    .sort((x, y) => y.n - x.n || (x.p.r || 9999) - (y.p.r || 9999) || x.p.n.localeCompare(y.p.n));
+}
+const OPP_LIMIT = 30;
+const ARROW_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>';
+const oppLabel = (open) => (open ? '맞대결 상대 목록 접기' : '맞대결 상대 고르기');
+function oppPanel(id, base, open) {
+  const opps = opponentsOf(id, base);
+  const chips = opps.map(({ p, n }, i) => {
+    const top = isTop5(p.id);
+    return `<button type="button" class="chip${i >= OPP_LIMIT ? ' extra' : ''}" data-player="${esc(p.id)}" title="${esc(p.n)} · 맞대결 영상 ${n}개">${top ? `<b class="rk">#${top.rank}</b>` : ''}${esc(p.n)}<span class="n">${n}</span></button>`;
+  }).join('');
+  const more = opps.length > OPP_LIMIT
+    ? `<button type="button" class="link-btn" data-oppall data-total="${opps.length}">모두 보기 (${opps.length}명)</button>` : '';
+  const body = opps.length
+    ? `<div class="chips opp-list">${chips}${more}</div>`
+    : '<p class="opp-empty">지금 조건에서는 맞대결 영상이 있는 상대가 없습니다.</p>';
+  return `<div id="opp-panel" class="opp-panel"${open ? '' : ' hidden'}>
+    <div class="opp-head">맞대결 상대 <span>${opps.length}명</span><em>숫자는 맞대결 영상 수</em></div>${body}</div>`;
+}
+function toggleOpp(btn) {
+  const open = S.oppOpen !== S.sel[0];
+  S.oppOpen = open ? S.sel[0] : null;
+  const panel = $('#opp-panel');
+  if (panel) panel.hidden = !open;
+  btn.classList.toggle('open', open);
+  btn.setAttribute('aria-expanded', String(open));
+  btn.setAttribute('aria-label', oppLabel(open));
+  btn.title = oppLabel(open);
+}
+function toggleOppAll(btn) {
+  const all = $('#opp-panel .opp-list').classList.toggle('all');
+  btn.textContent = all ? '접기' : `모두 보기 (${btn.dataset.total}명)`;
+}
+
 function renderPlayers() {
   const filter = makeFilter({ ignorePlayerQuery: true });
   const base = VIDEOS.filter(filter);
@@ -417,9 +467,14 @@ function renderPlayers() {
     selBar = '<div class="sel-bar"><span class="hint">선수 이름을 누르면 그 선수의 경기만 모아 봅니다. 두 명을 고르면 맞대결만 보여 줍니다.</span></div>';
   } else {
     const chips = selNames.map((p) => `<button type="button" class="chip on" data-player="${esc(p.id)}">${esc(p.n)}<span class="x" aria-label="선택 해제">×</span></button>`);
+    const one = selNames.length === 1;
+    const open = one && S.oppOpen === selNames[0].id;
+    const toggle = one
+      ? `<button type="button" class="opp-toggle${open ? ' open' : ''}" data-opp aria-expanded="${open}" aria-controls="opp-panel" aria-label="${oppLabel(open)}" title="${oppLabel(open)}">${ARROW_SVG}</button>` : '';
     selBar = `<div class="sel-bar">${selNames.length === 2 ? '<span class="h2h">H2H</span>' : ''}${chips.join('<span class="vs">vs</span>')}
-      ${selNames.length === 1 ? '<span class="hint">한 명 더 고르면 맞대결만 보여 줍니다.</span>' : ''}
-      <button type="button" class="link-btn" data-clearsel>선택 해제</button></div>`;
+      ${one ? '<span class="hint">한 명 더 고르면 맞대결만 보여 줍니다.</span>' : ''}
+      <span class="sel-actions"><button type="button" class="link-btn" data-clearsel>선택 해제</button>${toggle}</span>
+      ${one ? oppPanel(selNames[0].id, base, open) : ''}</div>`;
   }
 
   let results = '';
@@ -887,9 +942,11 @@ function bind() {
     nav({ view: 'players', sel: toggleSel(b.dataset.top, S.view === 'players' ? S.sel : []) }, { scroll: true });
   });
   $('#view').addEventListener('click', (e) => {
-    const el = e.target.closest('[data-play],[data-more],[data-tile],[data-back],[data-year],[data-ev],[data-player],[data-clearsel],[data-showall],[data-app]');
+    const el = e.target.closest('[data-play],[data-more],[data-tile],[data-back],[data-year],[data-ev],[data-player],[data-clearsel],[data-opp],[data-oppall],[data-showall],[data-app]');
     if (!el) return;
-    if (el.dataset.play) play(el);
+    if (el.hasAttribute('data-opp')) toggleOpp(el);
+    else if (el.hasAttribute('data-oppall')) toggleOppAll(el);
+    else if (el.dataset.play) play(el);
     else if (el.hasAttribute('data-more')) loadMore();
     else if (el.dataset.tile) nav({ tn: el.dataset.tile, year: 'all', ev: 'all' }, { scroll: true });
     else if (el.hasAttribute('data-back')) nav({ tn: null, year: 'all', ev: 'all' });

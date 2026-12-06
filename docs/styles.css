@@ -367,6 +367,25 @@ body.embed .play { display: grid; }
 .h2h { font: 700 15px/1 var(--font-cond); letter-spacing: .1em; text-transform: uppercase; padding: 5px 9px 4px; border-radius: 6px; background: var(--accent); color: var(--accent-ink); }
 .link-btn { border: 0; background: none; color: var(--accent); padding: 4px; font-size: 13.5px; }
 
+/* opponent picker: arrow next to "선택 해제" folds out the players the selected one has faced */
+.sel-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.opp-toggle {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--accent);
+}
+.opp-toggle:hover { border-color: var(--accent); }
+.opp-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s ease; }
+.opp-toggle.open { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.opp-toggle.open svg { transform: rotate(180deg); }
+.opp-panel { flex: 1 0 100%; margin-top: 2px; padding-top: 12px; border-top: 1px solid var(--line); }
+.opp-panel[hidden] { display: none; }
+.opp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 10px; font-size: 14px; font-weight: 700; }
+.opp-head span { color: var(--muted); font-weight: 500; }
+.opp-head em { margin-left: auto; color: var(--muted); font-size: 12px; font-style: normal; font-weight: 400; }
+.opp-list:not(.all) .extra { display: none; }
+.opp-empty { margin: 0; color: var(--muted); font-size: 13.5px; }
+@media (prefers-reduced-motion: reduce) { .opp-toggle svg { transition: none; } }
+
 .footer { padding: 26px var(--pad) 40px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); }
 .footer p { margin: 4px 0; }
 
