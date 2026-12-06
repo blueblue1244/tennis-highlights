@@ -591,9 +591,9 @@ function openInApp(e, a) {
 }
 
 /* ------------------------------------------------------------ share */
-// 카카오톡으로 바로 보내려면 developers.kakao.com 에서 앱을 만들고 [JavaScript 키]를 아래에 넣습니다.
-// 비어 있으면 휴대폰에서는 기기 공유 창(카카오톡 선택 가능), PC에서는 링크 복사로 대신합니다.
-const KAKAO_JS_KEY = '';
+// 카카오 developers 앱의 [JavaScript 키] (웹페이지에 공개되는 키이며, 앱에 등록한 도메인에서만 작동합니다).
+// 비워 두면 휴대폰에서는 기기 공유 창(카카오톡 선택 가능), PC에서는 링크 복사로 대신합니다.
+const KAKAO_JS_KEY = '2829ee32b3fd19a2daf6278b26694ef1';
 const KAKAO_SDK = {
   src: 'https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js',
   integrity: 'sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj',
