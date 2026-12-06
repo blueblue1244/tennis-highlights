@@ -1,11 +1,19 @@
 {
- "updated": "2026-12-06T07:54:45Z",
- "added": 0,
- "total": 10492,
- "version": "6af98c55a1da",
+ "updated": "2026-12-06T08:54:37Z",
+ "added": 1,
+ "total": 10953,
+ "version": "3b753137d5d9",
  "source": "YouTube Data API",
  "warnings": [],
  "updates": [
+  {
+   "at": "2026-12-06T08:54:37Z",
+   "n": 1,
+   "mode": "backfill",
+   "ids": [
+    "uGNiRQYJGnM"
+   ]
+  },
   {
    "at": "2026-12-06T07:54:45Z",
    "n": 0,
