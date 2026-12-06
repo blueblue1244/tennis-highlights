@@ -607,8 +607,8 @@ function lockZoom() {
 // action: 설문지 주소의 .../viewform 을 .../formResponse 로 바꾼 것. fields: 질문별 entry 번호.
 // action 이 비어 있으면 버그 리포트 버튼을 숨깁니다.
 const FEEDBACK = {
-  action: '',
-  fields: { type: '', body: '', contact: '', page: '', device: '' },
+  action: 'https://docs.google.com/forms/d/e/1FAIpQLSfT0hLztIY4mhMz3xWkL6_c-i72BmKPhqc4uKxXCA7pIh9ugQ/formResponse',
+  fields: { type: '1423328377', body: '405467950', contact: '1055389040', page: '895461424', device: '1119908743' },
 };
 const REPORT_GAP_MS = 20 * 1000; // 연속 전송 방지
 
