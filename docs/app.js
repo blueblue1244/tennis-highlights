@@ -1,0 +1,712 @@
+'use strict';
+/* Tennis Highlights — static front-end. Data: data/meta.json + data/videos.json (built by scripts/sync.py). */
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fold = (s) => String(s || '')
+  .replace(/[^가-힣㄰-㆏]+/g, (m) => m.normalize('NFKD').replace(/[̀-ͯ]/g, ''))
+  .replace(/[łŁ]/g, 'l').toLowerCase();
+const squash = (s) => fold(s).replace(/[\s.\-'’_]/g, '');
+
+const ROUND_LABEL = { F: 'Final', SF: 'SF', QF: 'QF', R16: 'R16', R32: 'R32', R64: 'R64', R128: 'R128',
+  '4R': 'R4', '3R': 'R3', '2R': 'R2', '1R': 'R1', RR: 'RR', Q: 'Q', BR: 'Bronze' };
+const ROUND_TITLE = { F: 'Final 결승', SF: 'Semifinal 준결승', QF: 'Quarterfinal 8강', R16: 'Round of 16', R32: 'Round of 32',
+  R64: 'Round of 64', R128: 'Round of 128', RR: 'Round Robin 조별리그', Q: 'Qualifying 예선', BR: 'Bronze medal match' };
+const ROUND_ORDER = { F: 0, BR: 0.5, SF: 1, QF: 2, R16: 3, '4R': 3, R32: 4, '3R': 4, R64: 5, '2R': 5, R128: 6, '1R': 6, RR: 7, Q: 9 };
+const GROUPS = [
+  ['GS', 'Grand Slam'], ['ATP1000', 'ATP Masters 1000'], ['WTA1000', 'WTA 1000'], ['ATP500', 'ATP 500'], ['WTA500', 'WTA 500'],
+  ['FINALS', 'Finals'], ['TEAM', 'Team Events & Olympics'], ['ATP250', 'ATP 250'], ['WTA250', 'WTA 250'],
+  ['EXH', 'Exhibitions'], ['OTHER', '기타 · 대회 미분류'],
+];
+const GROUP_LABEL = Object.fromEntries(GROUPS);
+const TIER_WORDS = {
+  GS: 'grandslam 그랜드슬램 메이저 major', 1000: 'masters 마스터스 1000', 500: '500', 250: '250',
+  FINALS: 'finals 파이널스', TEAM: 'team 팀 단체전', EXH: 'exhibition 이벤트 시범',
+};
+const KO_CH = ['tvn', 'ena'];
+const PAGE = 48;
+
+const UA = navigator.userAgent;
+const IS_ANDROID = /Android/i.test(UA);
+const IS_IOS = /iPhone|iPad|iPod/i.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_MOBILE = IS_ANDROID || IS_IOS;
+
+const S = {
+  meta: null, data: null, error: null,
+  view: 'latest', tn: null, sel: [], tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', year: 'all', ev: 'all',
+  limit: PAGE, showAll: { atp: false, wta: false, etc: false }, playing: null,
+};
+let P = {}, T = {}, CH = {}, VIDEOS = [], BY_ID = new Map(), TOP5 = new Map();
+
+/* ------------------------------------------------------------ formatting */
+const kstParts = (iso, opts) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', ...opts }).formatToParts(new Date(iso))
+  .reduce((o, p) => (o[p.type] = p.value, o), {});
+function fmtDate(iso) {
+  const p = kstParts(iso, { year: 'numeric', month: '2-digit', day: '2-digit' });
+  return `${p.year}.${p.month}.${p.day}`;
+}
+function fmtDateTime(iso) {
+  const p = kstParts(iso, { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return `${p.month}월 ${p.day}일(${p.weekday}) ${p.hour}:${p.minute}`;
+}
+function fmtDur(sec) {
+  if (!sec) return '';
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+}
+const num = (n) => Number(n || 0).toLocaleString('ko-KR');
+
+/* ------------------------------------------------------------ data helpers */
+function surfaceOf(v) {
+  const t = v.tn && T[v.tn];
+  if (!t) return 'none';
+  return (v.tour === 'atp' && t.sa) || (v.tour === 'wta' && t.sw) || t.s || 'none';
+}
+function tierGroup(tour, tier) {
+  if (tier === 'GS') return 'GS';
+  if (['FINALS', 'TEAM', 'EXH'].includes(tier)) return tier;
+  return tour.toUpperCase() + tier;
+}
+function tileKeys(v) {
+  if (!v.tn || !T[v.tn]) return [{ id: 'other', group: 'OTHER' }];
+  const t = T[v.tn];
+  if (t.atp === 'GS' || t.wta === 'GS') return [{ id: v.tn, group: 'GS' }];
+  const special = (x) => ['FINALS', 'TEAM', 'EXH'].includes(x);
+  const tiers = [t.atp, t.wta].filter(Boolean);
+  if (tiers.length && tiers.every(special)) return [{ id: v.tn, group: tiers[0] }];
+  let tours = (v.tour === 'atp' || v.tour === 'wta') ? [v.tour] : ['atp', 'wta'];
+  tours = tours.filter((x) => t[x]);
+  if (!tours.length) tours = ['atp', 'wta'].filter((x) => t[x]);
+  return tours.map((x) => ({ id: `${v.tn}~${x}`, group: tierGroup(x, t[x]), tour: x }));
+}
+function tileInfo(id) {
+  if (id === 'other') return { name: '대회 미분류', group: 'OTHER', sf: 'none' };
+  const [tn, tour] = id.split('~');
+  const t = T[tn];
+  if (!t) return null;
+  const sf = (tour === 'atp' && t.sa) || (tour === 'wta' && t.sw) || t.s;
+  const group = tour ? tierGroup(tour, t[tour]) : (t.atp === 'GS' || t.wta === 'GS' ? 'GS' : (t.atp || t.wta));
+  return { tn, tour, name: t.n, group, sf, tourLabel: tour ? tour.toUpperCase() : '' };
+}
+const isTop5 = (pid) => TOP5.get(pid);
+
+function prepare(data) {
+  P = data.players || {};
+  T = data.tournaments || {};
+  CH = data.channels || {};
+  VIDEOS = data.videos || [];
+  BY_ID = new Map();
+  for (const [id, p] of Object.entries(P)) {
+    p.id = id;
+    p._q = [p.n, p.s, ...(p.ko || [])].map(squash).join('|');
+    p._cnt = 0;
+  }
+  for (const [id, t] of Object.entries(T)) {
+    t.id = id;
+    const tw = [t.atp, t.wta].filter(Boolean).map((x) => TIER_WORDS[x] || x).join(' ');
+    t._q = [t.n, ...(t.al || []), tw, t.atp ? 'atp' : '', t.wta ? 'wta' : ''].map(squash).join('|');
+  }
+  for (const v of VIDEOS) {
+    v._p = [...(v.a || []), ...(v.b || [])];
+    v._tiles = tileKeys(v);
+    BY_ID.set(v.id, v);
+    for (const pid of v._p) if (P[pid]) P[pid]._cnt++;
+  }
+  TOP5 = new Map();
+  for (const tour of ['atp', 'wta']) for (const r of (S.meta?.top5?.[tour] || [])) if (r.id) TOP5.set(r.id, { rank: r.rank, tour });
+  S.sel = S.sel.filter((id) => P[id]);
+  fillLists();
+}
+
+/* ------------------------------------------------------------ filtering */
+const termCache = new Map();
+function playersMatching(term) {
+  const q = squash(term);
+  if (q.length < 2) return null;
+  if (termCache.has(q)) return termCache.get(q);
+  const set = new Set(Object.values(P).filter((p) => p._q.includes(q)).map((p) => p.id));
+  termCache.set(q, set);
+  return set;
+}
+function parsePlayerQuery(q) {
+  q = q.trim();
+  if (!q) return null;
+  let terms = q.split(/\s+(?:vs\.?|v\.?|대)\s+|,|·|\/|&/i).map((s) => s.trim()).filter(Boolean);
+  if (terms.length === 1 && /\s/.test(terms[0]) && !(playersMatching(terms[0])?.size)) {
+    const words = terms[0].split(/\s+/);
+    if (words.every((w) => playersMatching(w)?.size)) terms = words;
+  }
+  return terms.slice(0, 2).map((t) => playersMatching(t) || new Set());
+}
+function parseTournamentQuery(q) {
+  q = q.trim();
+  if (!q) return null;
+  const ym = q.match(/(?:^|\D)(19\d\d|20\d\d)(?!\d)/);
+  const year = ym ? Number(ym[1]) : null;
+  const text = squash(q.replace(/(19|20)\d\d/, ''));
+  return { year, text };
+}
+const has = (arr, set) => (arr || []).some((x) => set.has(x));
+function matchPlayers(v, sets) {
+  if (!sets) return true;
+  if (sets.length === 1) return has(v._p, sets[0]);
+  const [s1, s2] = sets;
+  if (v.a && v.b) return (has(v.a, s1) && has(v.b, s2)) || (has(v.a, s2) && has(v.b, s1));
+  return has(v._p, s1) && has(v._p, s2);
+}
+function makeFilter({ ignorePlayerQuery = false } = {}) {
+  const tq = parseTournamentQuery(S.tq);
+  const pq = ignorePlayerQuery ? null : parsePlayerQuery(S.pq);
+  return (v) => {
+    if (S.tour !== 'all' && v.tour !== S.tour && v.tour !== 'mix') return false;
+    if (S.kind === 'S' && !(v.k === 'm' && v.ev === 'S')) return false;
+    if (S.kind === 'D' && !(v.k === 'm' && (v.ev === 'D' || v.ev === 'X'))) return false;
+    if (S.kind === 'top' && v.k !== 't') return false;
+    if (S.kind === 'full' && !v.full) return false;
+    if (S.ch === 'ko' ? !KO_CH.includes(v.ch) : (S.ch !== 'all' && v.ch !== S.ch)) return false;
+    if (tq) {
+      if (tq.year && v.yr !== tq.year) return false;
+      if (tq.text && !(v.tn && T[v.tn] && T[v.tn]._q.includes(tq.text))) return false;
+    }
+    if (pq && !matchPlayers(v, pq)) return false;
+    return true;
+  };
+}
+
+/* ------------------------------------------------------------ routing */
+function buildHash() {
+  let path = S.view;
+  if (S.view === 'tournaments' && S.tn) path += '/' + encodeURIComponent(S.tn);
+  if (S.view === 'players' && S.sel.length) path += '/' + S.sel.map(encodeURIComponent).join(',');
+  const q = new URLSearchParams();
+  if (S.tq) q.set('t', S.tq);
+  if (S.pq) q.set('p', S.pq);
+  if (S.tour !== 'all') q.set('tour', S.tour);
+  if (S.kind !== 'all') q.set('kind', S.kind);
+  if (S.ch !== 'all') q.set('ch', S.ch);
+  if (S.view === 'tournaments' && S.tn) {
+    if (S.year !== 'all') q.set('y', S.year);
+    if (S.ev !== 'all') q.set('ev', S.ev);
+  }
+  const qs = q.toString();
+  return '#' + path + (qs ? '?' + qs : '');
+}
+function parseHash() {
+  const raw = location.hash.replace(/^#/, '');
+  const [path, qs = ''] = raw.split('?');
+  const [view, ...rest] = path.split('/');
+  const sub = rest.join('/');
+  S.view = ['latest', 'tournaments', 'players'].includes(view) ? view : 'latest';
+  S.tn = S.view === 'tournaments' && sub ? decodeURIComponent(sub) : null;
+  S.sel = S.view === 'players' && sub ? sub.split(',').map(decodeURIComponent).filter(Boolean).slice(0, 2) : (S.view === 'players' ? S.sel : []);
+  const q = new URLSearchParams(qs);
+  S.tq = q.get('t') || '';
+  S.pq = q.get('p') || '';
+  S.tour = q.get('tour') || 'all';
+  S.kind = q.get('kind') || 'all';
+  S.ch = q.get('ch') || 'all';
+  S.year = q.get('y') || 'all';
+  S.ev = q.get('ev') || 'all';
+}
+function nav(patch, { push = true, scroll = false } = {}) {
+  Object.assign(S, patch);
+  S.limit = PAGE;
+  const h = buildHash();
+  if (push && h !== location.hash) {
+    location.hash = h;
+  } else {
+    history.replaceState(null, '', h);
+    render();
+  }
+  if (scroll) window.scrollTo({ top: 0 });
+}
+
+/* ------------------------------------------------------------ cards */
+function nameHtml(pid) {
+  const p = P[pid];
+  if (!p) return '';
+  const top = isTop5(pid);
+  return `<span class="who">${top ? `<b class="rk" title="${top.tour.toUpperCase()} 랭킹 ${top.rank}위">#${top.rank}</b>` : ''}${esc(p.s)}</span>`;
+}
+function sideHtml(ids) {
+  return ids.map(nameHtml).join('<span class="pair-sep">/</span>');
+}
+function playersLine(v) {
+  if (v.k === 't') {
+    const who = (v.a || []).map(nameHtml).join(' ');
+    return `<span class="tp">Top Plays</span>${who}`;
+  }
+  if (v.a && v.b) return `${sideHtml(v.a)}<span class="vs">vs</span>${sideHtml(v.b)}`;
+  if (v.a) return sideHtml(v.a);
+  return `<span class="muted">${esc(CH[v.ch] || '')}</span>`;
+}
+function evTag(v) {
+  if (v.k === 't') return '';
+  if (v.ev === 'X') return 'Mixed';
+  if (v.ev === 'D') return v.tour === 'wta' ? 'WTA Doubles' : v.tour === 'atp' ? 'ATP Doubles' : 'Doubles';
+  return v.tour === 'atp' ? 'ATP' : v.tour === 'wta' ? 'WTA' : '';
+}
+const webUrl = (id) => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
+function appUrl(id) {
+  if (IS_ANDROID) return `intent://www.youtube.com/watch?v=${encodeURIComponent(id)}#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=${encodeURIComponent(webUrl(id))};end`;
+  if (IS_IOS) return `youtube://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
+  return webUrl(id);
+}
+const YT_ICON = '<svg viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#ff0033"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg>';
+const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l14-8z"/></svg>';
+
+function card(v) {
+  const t = v.tn && T[v.tn];
+  const tn = t ? `${t.n} ${v.yr}` : (v.k === 't' ? `Top Plays ${v.yr || ''}` : (CH[v.ch] || ''));
+  const rd = v.rd ? ROUND_LABEL[v.rd] || v.rd : '';
+  const tags = [`<span class="tag ch">${esc(CH[v.ch] || v.ch)}</span>`];
+  const ev = evTag(v);
+  if (ev) tags.push(`<span class="tag">${esc(ev)}</span>`);
+  if (v.full) tags.push('<span class="tag full">풀매치</span>');
+  if (v.k === 't') tags.push('<span class="tag top">Top Plays</span>');
+  const id = esc(v.id);
+  const appLabel = IS_MOBILE ? 'YouTube 앱으로 보기' : 'YouTube에서 보기';
+  return `<article class="card s-${surfaceOf(v)}" data-id="${id}">
+  <div class="rb"><span class="tn" title="${esc(tn)}">${esc(tn)}</span>${rd ? `<span class="rd" title="${esc(ROUND_TITLE[v.rd] || rd)}">${esc(rd)}</span>` : ''}<time datetime="${esc(v.at)}">${fmtDate(v.at)}</time></div>
+  <div class="pl">${playersLine(v)}</div>
+  <div class="media">
+    <a class="thumb" href="${webUrl(v.id)}" target="_blank" rel="noopener" aria-label="유튜브에서 열기: ${esc(v.t)}"><img loading="lazy" decoding="async" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""></a>
+    <div class="tags">${tags.join('')}</div>
+    ${v.dur ? `<span class="dur">${fmtDur(v.dur)}</span>` : ''}
+    <button class="play" type="button" data-play="${id}" aria-label="이 페이지에서 재생">${PLAY_ICON}</button>
+  </div>
+  <h3><a href="${webUrl(v.id)}" target="_blank" rel="noopener">${esc(v.t)}</a></h3>
+  <a class="app-btn" href="${esc(appUrl(v.id))}" data-app="${id}"${IS_MOBILE ? '' : ' target="_blank" rel="noopener"'}>${YT_ICON}<span>${appLabel}</span></a>
+</article>`;
+}
+let PAGED = null;
+function grid(list, { paged = true } = {}) {
+  if (paged) PAGED = list;
+  const shown = paged ? list.slice(0, S.limit) : list;
+  const more = paged && list.length > shown.length
+    ? `<button class="more" type="button" data-more>더 보기 (${num(list.length - shown.length)}개 남음)</button>` : '';
+  return `<div class="grid"${paged ? ' data-paged' : ''}>${shown.map(card).join('')}</div>${more}`;
+}
+const emptyState = (title, sub = '') => `<p class="state"><b>${esc(title)}</b>${esc(sub)}</p>`;
+
+/* ------------------------------------------------------------ views */
+function renderLatest() {
+  const list = VIDEOS.filter(makeFilter());
+  const filtered = S.tq || S.pq || S.tour !== 'all' || S.kind !== 'all' || S.ch !== 'all';
+  const pq = parsePlayerQuery(S.pq);
+  let title = filtered ? '검색 결과' : '최신 하이라이트';
+  if (pq && pq.length === 2) title = '맞대결';
+  return `<div class="result-head"><h2>${title}</h2><span class="cnt">영상 ${num(list.length)}개</span></div>` +
+    (list.length ? grid(list) : emptyState('조건에 맞는 영상이 없습니다.', ' 검색어나 필터를 바꿔 보세요.'));
+}
+
+function renderTournamentTiles() {
+  const filter = makeFilter();
+  const tiles = new Map();
+  for (const v of VIDEOS) {
+    if (!filter(v)) continue;
+    for (const k of v._tiles) {
+      let t = tiles.get(k.id);
+      if (!t) tiles.set(k.id, t = { id: k.id, group: k.group, n: 0, years: new Set() });
+      t.n++;
+      if (v.yr) t.years.add(v.yr);
+    }
+  }
+  if (!tiles.size) return emptyState('조건에 맞는 대회가 없습니다.');
+  let html = '';
+  for (const [gid, label] of GROUPS) {
+    const items = [...tiles.values()].filter((t) => t.group === gid).map((t) => ({ ...t, info: tileInfo(t.id) })).filter((t) => t.info);
+    if (!items.length) continue;
+    items.sort((a, b) => (T[a.info.tn]?.o ?? 999) - (T[b.info.tn]?.o ?? 999));
+    const total = items.reduce((s, t) => s + t.n, 0);
+    html += `<h2 class="group-h">${esc(label)} <span class="n">${num(total)}</span></h2><div class="tiles">`;
+    for (const t of items) {
+      const ys = [...t.years].sort();
+      const yr = ys.length ? (ys[0] === ys[ys.length - 1] ? ys[0] : `${ys[0]}–${ys[ys.length - 1]}`) : '';
+      html += `<button type="button" class="tile s-${esc(t.info.sf)}" data-tile="${esc(t.id)}">
+        <span class="nm">${esc(t.info.name)}</span><span class="sub">${esc(yr)}${t.info.sf && t.info.sf !== 'none' ? ' · ' + ({ hard: '하드', clay: '클레이', grass: '잔디' }[t.info.sf] || '') : ''}</span>
+        <span class="cnt">${num(t.n)}</span></button>`;
+    }
+    html += '</div>';
+  }
+  return html;
+}
+
+const EV_FILTERS = [
+  ['all', '전체'], ['MS', '남자 단식'], ['WS', '여자 단식'], ['MD', '남자 복식'], ['WD', '여자 복식'], ['XD', '혼합 복식'], ['top', 'Top Plays'],
+];
+function evKey(v) {
+  if (v.k === 't') return 'top';
+  if (v.ev === 'X') return 'XD';
+  const g = v.tour === 'wta' ? 'W' : v.tour === 'atp' ? 'M' : '?';
+  return g + (v.ev === 'D' ? 'D' : 'S');
+}
+function renderTournamentDetail() {
+  const info = tileInfo(S.tn);
+  if (!info) return emptyState('대회를 찾을 수 없습니다.');
+  const base = VIDEOS.filter(makeFilter()).filter((v) => v._tiles.some((k) => k.id === S.tn));
+  const years = [...new Set(base.map((v) => v.yr))].sort((a, b) => b - a);
+  const evs = new Set(base.map(evKey));
+  const list = base.filter((v) => (S.year === 'all' || String(v.yr) === S.year) && (S.ev === 'all' || evKey(v) === S.ev));
+  const head = `<div class="result-head"><button class="back-btn" type="button" data-back>← 대회 목록</button>
+    <h2>${esc(info.name)}${info.tourLabel ? ' · ' + info.tourLabel : ''}</h2>
+    <span class="sf-badge s-${esc(info.sf || 'none')}">${esc(GROUP_LABEL[info.group] || '')}</span>
+    <span class="cnt">영상 ${num(list.length)}개</span></div>`;
+  const yearChips = years.length > 1 ? `<div class="detail-filters chips">${['all', ...years].map((y) =>
+    `<button type="button" class="chip${String(S.year) === String(y) ? ' on' : ''}" data-year="${y}">${y === 'all' ? '전체 연도' : y}</button>`).join('')}</div>` : '';
+  const evChips = evs.size > 1 ? `<div class="detail-filters chips">${EV_FILTERS.filter(([k]) => k === 'all' || evs.has(k)).map(([k, l]) =>
+    `<button type="button" class="chip${S.ev === k ? ' on' : ''}" data-ev="${k}">${l}</button>`).join('')}</div>` : '';
+  if (!list.length) return head + yearChips + evChips + emptyState('조건에 맞는 영상이 없습니다.');
+  const byYear = new Map();
+  for (const v of list) {
+    if (!byYear.has(v.yr)) byYear.set(v.yr, []);
+    byYear.get(v.yr).push(v);
+  }
+  let body = '';
+  for (const y of [...byYear.keys()].sort((a, b) => b - a)) {
+    const vs = byYear.get(y).sort((a, b) => {
+      const ra = a.k === 't' ? 50 : (ROUND_ORDER[a.rd] ?? 20), rb = b.k === 't' ? 50 : (ROUND_ORDER[b.rd] ?? 20);
+      return ra - rb || (a.at < b.at ? 1 : -1);
+    });
+    body += `<h3 class="year-h">${y}<span class="n">${num(vs.length)}개</span></h3>${grid(vs, { paged: false })}`;
+  }
+  return head + yearChips + evChips + body;
+}
+
+function chipList(players, tourKey) {
+  const limit = 40;
+  const all = S.showAll[tourKey];
+  const shown = all ? players : players.slice(0, limit);
+  const chips = shown.map((p) => {
+    const on = S.sel.includes(p.id);
+    const top = isTop5(p.id);
+    return `<button type="button" class="chip${on ? ' on' : ''}" data-player="${esc(p.id)}" title="${esc(p.n)}">${top ? `<b class="rk">#${top.rank}</b>` : ''}${esc(p.n)}<span class="n">${p._n}</span></button>`;
+  }).join('');
+  const more = players.length > limit
+    ? `<button type="button" class="link-btn" data-showall="${tourKey}">${all ? '접기' : `모두 보기 (${players.length}명)`}</button>` : '';
+  return `<div class="chips">${chips}${more}</div>`;
+}
+function renderPlayers() {
+  const filter = makeFilter({ ignorePlayerQuery: true });
+  const base = VIDEOS.filter(filter);
+  const counts = new Map();
+  for (const v of base) for (const pid of v._p) counts.set(pid, (counts.get(pid) || 0) + 1);
+  const q = squash(S.pq);
+  const pool = [...counts.entries()].map(([id, n]) => (P[id] ? Object.assign(P[id], { _n: n }) : null))
+    .filter((p) => p && (!q || q.length < 2 || p._q.includes(q)));
+  const sortFn = (a, b) => (a.r || 9999) - (b.r || 9999) || b._n - a._n || a.n.localeCompare(b.n);
+  const groups = [['atp', 'ATP'], ['wta', 'WTA'], ['etc', '기타']].map(([k, l]) => [k, l, pool.filter((p) => (k === 'etc' ? !['atp', 'wta'].includes(p.t) : p.t === k)).sort(sortFn)]);
+
+  const selNames = S.sel.map((id) => P[id]).filter(Boolean);
+  let selBar;
+  if (!selNames.length) {
+    selBar = '<div class="sel-bar"><span class="hint">선수 이름을 누르면 그 선수의 경기만 모아 봅니다. 두 명을 고르면 맞대결만 보여 줍니다.</span></div>';
+  } else {
+    const chips = selNames.map((p) => `<button type="button" class="chip on" data-player="${esc(p.id)}">${esc(p.n)}<span class="x" aria-label="선택 해제">×</span></button>`);
+    selBar = `<div class="sel-bar">${selNames.length === 2 ? '<span class="h2h">H2H</span>' : ''}${chips.join('<span class="vs">vs</span>')}
+      ${selNames.length === 1 ? '<span class="hint">한 명 더 고르면 맞대결만 보여 줍니다.</span>' : ''}
+      <button type="button" class="link-btn" data-clearsel>선택 해제</button></div>`;
+  }
+
+  let results = '';
+  if (selNames.length) {
+    const sets = S.sel.map((id) => new Set([id]));
+    const list = base.filter((v) => matchPlayers(v, sets) && (sets.length === 1 || v.k === 'm'));
+    const title = selNames.length === 2 ? `${selNames[0].s} vs ${selNames[1].s}` : selNames[0].n;
+    results = `<div class="result-head"><h2>${esc(title)}</h2><span class="cnt">${selNames.length === 2 ? '맞대결 ' : ''}영상 ${num(list.length)}개</span></div>` +
+      (list.length ? grid(list) : emptyState(selNames.length === 2 ? '두 선수의 맞대결 영상이 없습니다.' : '조건에 맞는 영상이 없습니다.'));
+  }
+
+  let chipsHtml = '';
+  for (const [k, l, ps] of groups) {
+    if (!ps.length) continue;
+    chipsHtml += `<div class="chip-sec">${l} <span>${ps.length}</span></div>${chipList(ps, k)}`;
+  }
+  if (!chipsHtml) chipsHtml = emptyState('조건에 맞는 선수가 없습니다.');
+  return selBar + results + `<div class="result-head"><h2>선수</h2><span class="cnt">이름을 눌러 선택</span></div>` + chipsHtml;
+}
+
+/* ------------------------------------------------------------ chrome */
+function renderTop5() {
+  const box = $('#top5');
+  const groups = ['atp', 'wta'].map((tour) => {
+    const rows = (S.meta?.top5?.[tour] || []).filter((r) => r.id && P[r.id]);
+    if (!rows.length) return '';
+    const chips = rows.map((r) => `<button type="button" class="rank-chip${S.view === 'players' && S.sel.includes(r.id) ? ' on' : ''}" data-top="${esc(r.id)}" title="${esc(P[r.id].n)}"><span class="no">${r.rank}</span>${esc(P[r.id].s)}</button>`).join('');
+    return `<div class="grp"><span class="lbl">${tour.toUpperCase()} Top 5</span>${chips}</div>`;
+  }).join('');
+  box.innerHTML = groups;
+  box.hidden = !groups;
+}
+function renderChrome() {
+  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.view === S.view));
+  const setVal = (sel, val) => {
+    const el = $(sel);
+    if (document.activeElement !== el && el.value !== val) el.value = val;
+  };
+  setVal('#q-tournament', S.tq);
+  setVal('#q-player', S.pq);
+  for (const [sel, key] of [['#f-tour', 'tour'], ['#f-kind', 'kind'], ['#f-ch', 'ch']]) {
+    const el = $(sel);
+    el.value = S[key];
+    if (el.value !== S[key]) el.value = 'all';
+    el.classList.toggle('active', S[key] !== 'all');
+  }
+  $('#reset').hidden = !(S.tq || S.pq || S.tour !== 'all' || S.kind !== 'all' || S.ch !== 'all' || S.sel.length);
+  renderTop5();
+}
+function render() {
+  stopPlaying();
+  renderChrome();
+  const view = $('#view');
+  if (S.error) {
+    view.innerHTML = S.error;
+    return;
+  }
+  if (!S.data) return;
+  PAGED = null;
+  if (!VIDEOS.length) {
+    view.innerHTML = emptyState('아직 수집된 영상이 없습니다.', ' 첫 자동 업데이트가 끝나면 이곳에 하이라이트가 채워집니다.');
+    return;
+  }
+  if (S.view === 'tournaments') view.innerHTML = S.tn ? renderTournamentDetail() : renderTournamentTiles();
+  else if (S.view === 'players') view.innerHTML = renderPlayers();
+  else view.innerHTML = renderLatest();
+  observeMore();
+}
+
+let moreObserver = null;
+function observeMore() {
+  moreObserver?.disconnect();
+  const btn = $('#view [data-more]');
+  if (!btn || !('IntersectionObserver' in window)) return;
+  moreObserver = new IntersectionObserver((entries) => {
+    if (entries.some((e) => e.isIntersecting)) loadMore();
+  }, { rootMargin: '600px' });
+  moreObserver.observe(btn);
+}
+function loadMore() {
+  const g = $('#view .grid[data-paged]');
+  const btn = $('#view [data-more]');
+  if (!PAGED || !g || !btn) return;
+  const next = PAGED.slice(S.limit, S.limit + PAGE);
+  S.limit += PAGE;
+  g.insertAdjacentHTML('beforeend', next.map(card).join(''));
+  const left = PAGED.length - S.limit;
+  if (left > 0) {
+    btn.textContent = `더 보기 (${num(left)}개 남음)`;
+  } else {
+    moreObserver?.disconnect();
+    btn.remove();
+  }
+}
+
+/* ------------------------------------------------------------ update panel */
+function renderUpdateChip() {
+  const m = S.meta;
+  const el = $('#update-text');
+  if (!m) {
+    el.textContent = '업데이트 정보 없음';
+    return;
+  }
+  el.innerHTML = `업데이트 ${esc(fmtDateTime(m.updated))} · 새 영상 <b>${num(m.added)}</b>개`;
+}
+function updateLine(v) {
+  const t = v.tn && T[v.tn];
+  const where = [t ? `${t.n} ${v.yr}` : (v.k === 't' ? 'Top Plays' : ''), v.rd ? ROUND_LABEL[v.rd] : ''].filter(Boolean).join(' · ');
+  const who = v.a && v.b ? `${v.a.map((x) => P[x]?.s).join('/')} vs ${v.b.map((x) => P[x]?.s).join('/')}` : (v.a || []).map((x) => P[x]?.s).join(', ');
+  return `<li><a href="${webUrl(v.id)}" target="_blank" rel="noopener"><span class="meta">${esc(CH[v.ch] || '')}</span><span class="what">${esc([where, who].filter(Boolean).join(' — ') || v.t)}</span></a></li>`;
+}
+function renderUpdatePanel() {
+  const m = S.meta;
+  const panel = $('#update-panel');
+  if (!m) {
+    panel.innerHTML = '<p class="sub">업데이트 정보를 불러오지 못했습니다.</p>';
+    return;
+  }
+  const rows = (m.updates || []).map((u) => {
+    const label = u.mode === 'initial' ? `초기 수집 ${num(u.n)}개` : (u.n ? `새 영상 ${num(u.n)}개` : '새 영상 없음');
+    const items = (u.ids || []).map((id) => BY_ID.get(id)).filter(Boolean);
+    if (!items.length) return `<div class="upd"><div class="row"><time>${esc(fmtDateTime(u.at))}</time><span class="n${u.n ? '' : ' zero'}">${label}</span></div></div>`;
+    const extra = u.n > items.length ? `<li class="meta">외 ${num(u.n - items.length)}개</li>` : '';
+    return `<details class="upd"><summary><time>${esc(fmtDateTime(u.at))}</time><span class="n">${label}</span></summary><ul>${items.map(updateLine).join('')}${extra}</ul></details>`;
+  }).join('');
+  const warn = (m.warnings || []).length ? `<p class="warn">${m.warnings.map(esc).join('<br>')}</p>` : '';
+  panel.innerHTML = `<h2>업데이트 내역</h2>
+    <p class="sub">매일 한국시간 06:00 · 17:00 자동 수집 · 전체 영상 ${num(m.total)}개 · 수집 방식 ${esc(m.source || '')}${m.rankings?.atp ? ` · 랭킹 기준 ${esc(fmtDate(m.rankings.atp))}` : ''}</p>${warn}${rows || '<p class="sub">내역이 없습니다.</p>'}`;
+}
+function toggleUpdatePanel(force) {
+  const panel = $('#update-panel');
+  const open = force ?? panel.hidden;
+  panel.hidden = !open;
+  $('#update-chip').setAttribute('aria-expanded', String(open));
+  if (open) renderUpdatePanel();
+}
+
+/* ------------------------------------------------------------ embed + app */
+function stopPlaying() {
+  if (S.playing && S.playing.isConnected) {
+    S.playing.innerHTML = S.playing.dataset.html;
+    S.playing.classList.remove('playing');
+  }
+  S.playing = null;
+}
+function play(btn) {
+  const media = btn.closest('.media');
+  const id = btn.dataset.play;
+  stopPlaying();
+  media.dataset.html = media.innerHTML;
+  media.classList.add('playing');
+  media.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1" title="YouTube 영상" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  S.playing = media;
+}
+function openInApp(e, a) {
+  if (!IS_IOS) return;
+  const id = a.dataset.app;
+  let timer = setTimeout(() => {
+    if (document.visibilityState === 'visible') location.href = webUrl(id);
+  }, 1600);
+  const cancel = () => {
+    if (document.visibilityState === 'hidden') {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', cancel);
+    }
+  };
+  document.addEventListener('visibilitychange', cancel);
+}
+
+/* ------------------------------------------------------------ lists */
+function fillLists() {
+  const tOpts = new Set();
+  for (const t of Object.values(T)) {
+    tOpts.add(t.n);
+    const ko = (t.al || []).find((a) => /[가-힣]/.test(a));
+    if (ko) tOpts.add(ko);
+  }
+  $('#dl-tournaments').innerHTML = [...tOpts].map((o) => `<option value="${esc(o)}"></option>`).join('');
+  const ps = Object.values(P).filter((p) => p._cnt).sort((a, b) => (a.r || 9999) - (b.r || 9999) || b._cnt - a._cnt).slice(0, 400);
+  $('#dl-players').innerHTML = ps.map((p) => `<option value="${esc(p.n)}">${esc((p.ko || [])[0] || '')}</option>`).join('');
+  const chSel = $('#f-ch');
+  chSel.innerHTML = '<option value="all">채널 전체</option><option value="ko">한국어 중계 (tvN · ENA)</option>' +
+    Object.entries(CH).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('');
+}
+
+/* ------------------------------------------------------------ events */
+function debounce(fn, ms) {
+  let t;
+  return (...a) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...a), ms);
+  };
+}
+function bind() {
+  document.querySelector('.tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-view]');
+    if (!b) return;
+    const patch = { view: b.dataset.view };
+    if (b.dataset.view === 'tournaments') Object.assign(patch, { tn: null, year: 'all', ev: 'all' });
+    nav(patch, { scroll: true });
+  });
+  $('#q-tournament').addEventListener('input', debounce((e) => nav({ tq: e.target.value }, { push: false }), 180));
+  $('#q-player').addEventListener('input', debounce((e) => nav({ pq: e.target.value }, { push: false }), 180));
+  $('#f-tour').addEventListener('change', (e) => nav({ tour: e.target.value }, { push: false }));
+  $('#f-kind').addEventListener('change', (e) => nav({ kind: e.target.value }, { push: false }));
+  $('#f-ch').addEventListener('change', (e) => nav({ ch: e.target.value }, { push: false }));
+  $('#reset').addEventListener('click', () => {
+    $('#q-tournament').value = '';
+    $('#q-player').value = '';
+    nav({ tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', year: 'all', ev: 'all', sel: [], tn: null });
+  });
+  $('#top5').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-top]');
+    if (!b) return;
+    nav({ view: 'players', sel: toggleSel(b.dataset.top, S.view === 'players' ? S.sel : []) }, { scroll: true });
+  });
+  $('#view').addEventListener('click', (e) => {
+    const el = e.target.closest('[data-play],[data-more],[data-tile],[data-back],[data-year],[data-ev],[data-player],[data-clearsel],[data-showall],[data-app]');
+    if (!el) return;
+    if (el.dataset.play) play(el);
+    else if (el.hasAttribute('data-more')) loadMore();
+    else if (el.dataset.tile) nav({ tn: el.dataset.tile, year: 'all', ev: 'all' }, { scroll: true });
+    else if (el.hasAttribute('data-back')) nav({ tn: null, year: 'all', ev: 'all' });
+    else if (el.dataset.year) nav({ year: el.dataset.year }, { push: false });
+    else if (el.dataset.ev) nav({ ev: el.dataset.ev }, { push: false });
+    else if (el.dataset.player) nav({ sel: toggleSel(el.dataset.player, S.sel) });
+    else if (el.hasAttribute('data-clearsel')) nav({ sel: [] });
+    else if (el.dataset.showall) {
+      S.showAll[el.dataset.showall] = !S.showAll[el.dataset.showall];
+      render();
+    } else if (el.dataset.app) openInApp(e, el);
+  });
+  $('#update-chip').addEventListener('click', () => toggleUpdatePanel());
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#update-panel').hidden) toggleUpdatePanel(false);
+  });
+  $('#update-panel').addEventListener('click', (e) => e.stopPropagation());
+
+  const embed = $('#embed-toggle');
+  embed.checked = localStorage.getItem('embed') === '1';
+  document.body.classList.toggle('embed', embed.checked);
+  embed.addEventListener('change', () => {
+    localStorage.setItem('embed', embed.checked ? '1' : '0');
+    document.body.classList.toggle('embed', embed.checked);
+    if (!embed.checked) stopPlaying();
+  });
+  $('#theme-toggle').addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', next === 'dark' ? '#080b12' : '#f2f4f8');
+    try { localStorage.setItem('theme', next); } catch (err) { /* private mode */ }
+  });
+  window.addEventListener('hashchange', () => {
+    parseHash();
+    S.limit = PAGE;
+    render();
+  });
+}
+function toggleSel(id, current) {
+  const sel = [...current];
+  const i = sel.indexOf(id);
+  if (i >= 0) sel.splice(i, 1);
+  else if (sel.length < 2) sel.push(id);
+  else sel[1] = id;
+  return sel;
+}
+
+/* ------------------------------------------------------------ boot */
+async function load() {
+  try {
+    const r = await fetch('data/meta.json', { cache: 'no-store' });
+    if (r.status === 404) {
+      S.data = { videos: [] };
+      S.error = emptyState('데이터 준비 중입니다.', ' 첫 자동 업데이트가 끝나면 하이라이트가 표시됩니다.');
+      renderUpdateChip();
+      render();
+      return;
+    }
+    if (!r.ok) throw new Error(`meta ${r.status}`);
+    S.meta = await r.json();
+    renderUpdateChip();
+    const d = await fetch(`data/videos.json?v=${encodeURIComponent(S.meta.version || Date.now())}`);
+    if (!d.ok) throw new Error(`videos ${d.status}`);
+    S.data = await d.json();
+    prepare(S.data);
+    S.error = null;
+  } catch (err) {
+    console.error(err);
+    S.error = emptyState('데이터를 불러오지 못했습니다.', ' 잠시 후 새로고침해 주세요.');
+  }
+  render();
+}
+
+parseHash();
+bind();
+render();
+load();
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !S.meta) return;
+  try {
+    const m = await fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.json());
+    if (m.version && m.version !== S.meta.version) load();
+  } catch (err) { /* offline */ }
+});

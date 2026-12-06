@@ -1,0 +1,10 @@
+[
+  { "key": "tennistv",  "id": "UCbcxFkd6B9xUU54InHv4Tig", "name": "Tennis TV",        "tour": "atp", "lang": "en" },
+  { "key": "wta",       "id": "UCaBIVVpHjq6j3tSyxwTE-8Q", "name": "WTA",              "tour": "wta", "lang": "en" },
+  { "key": "ao",        "id": "UCeTKJSW1NTAkf27nNmjWt5A", "name": "Australian Open",  "tournament": "australian-open", "lang": "en" },
+  { "key": "rg",        "id": "UCF3K1Jf8hjFW8qliei8fQ3A", "name": "Roland-Garros",    "tournament": "roland-garros",   "lang": "en" },
+  { "key": "wimbledon", "id": "UCNa8NxMgSm7m4Ii9d4QGk1Q", "name": "Wimbledon",        "tournament": "wimbledon",       "lang": "en" },
+  { "key": "usopen",    "id": "UCXbboag48Qlr78zzz6SkzkQ", "name": "US Open",          "tournament": "us-open",         "lang": "en" },
+  { "key": "tvn",       "id": "UCtybqqaTj6Nx74Azdz1KrsA", "name": "tvN SPORTS",       "lang": "ko", "tennis_gate": true },
+  { "key": "ena",       "id": "UCwdUrGQyPQV69ABRAH_r3EA", "name": "ENA SPORTS",       "lang": "ko", "tennis_gate": true }
+]

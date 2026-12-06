@@ -1,0 +1,29 @@
+{
+  "_help": "정규식(대소문자 무시) 목록입니다. 영어 단어는 앞뒤가 다른 글자와 붙어 있지 않을 때만 걸립니다.",
+
+  "exclude_title": [
+    "training", "press conference", "presser", "interview", "practice", "hot shots?", "behind the scenes", "draws?",
+    "ceremony", "trophy presentation", "speech",
+    "훈련", "기자 ?회견", "인터뷰", "연습", "비하인드", "대진 ?추첨", "대진표", "시상식", "세리머니"
+  ],
+
+  "korean_tennis_gate": [
+    "ATP", "WTA", "레이버 ?컵", "Laver Cup", "Open", "오픈", "데이비스 ?컵", "Davis Cup", "빌리 ?진 ?킹 ?컵", "BJK",
+    "윔블던", "Wimbledon", "롤랑 ?가로스", "Roland", "테니스", "Tennis", "유나이티드 ?컵", "United Cup", "파이널스"
+  ],
+
+  "korean_non_tennis": [
+    "골프", "PGA", "LPGA", "KLPGA", "LIV", "배드민턴", "BWF", "탁구", "WTT", "당구", "PBA", "UFC", "K리그", "축구",
+    "야구", "배구", "농구", "V-?리그", "SV\\.?리그", "KBO", "MLB", "EPL", "F1", "복싱", "격투"
+  ],
+
+  "full_match": ["full match", "full-match", "match replay", "classic match", "풀 ?매치", "풀 ?경기", "전체 ?경기"],
+
+  "highlight": ["highlights?", "h/?l", "하이라이트", "주요 ?장면", "extended", "condensed", "best of"],
+
+  "compilation": [
+    "top ?\\d+", "best", "shots?", "points?", "rall(y|ies)", "moments?", "plays", "winners", "aces",
+    "highlight reel", "montage", "of the (year|week|month|season|tournament)", "every", "greatest",
+    "day ?\\d+", "명장면", "베스트", "모음", "톱 ?\\d+", "슈퍼 ?플레이"
+  ]
+}

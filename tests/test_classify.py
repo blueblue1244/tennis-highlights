@@ -1,0 +1,164 @@
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from classify import Classifier, load_json  # noqa: E402
+
+CHANNELS = {c["key"]: c for c in load_json(ROOT / "config" / "channels.json")}
+CLF = Classifier(ROOT / "config", rankings={})
+
+
+def run(ch, title, published="2026-06-01T10:00:00Z", dur=None):
+    rec = {"t": title, "p": published}
+    if dur:
+        rec["d"] = dur
+    v, _ = CLF.classify("vid", rec, CHANNELS[ch])
+    return v
+
+
+def pid(name):
+    from textutil import name_key
+    return CLF.registry.full[name_key(name)]
+
+
+class MatchHighlights(unittest.TestCase):
+    def test_tennistv_final(self):
+        v = run("tennistv", "Carlos Alcaraz vs Jannik Sinner For The Title! 🏆 | Rome 2025 Final Highlights")
+        self.assertEqual((v["k"], v["tn"], v["rd"], v["yr"], v["tour"], v["ev"]), ("m", "rome", "F", 2025, "atp", "S"))
+        self.assertEqual((v["a"], v["b"]), ([pid("Carlos Alcaraz")], [pid("Jannik Sinner")]))
+
+    def test_wta_full_match(self):
+        v = run("wta", "An Incredible Title Defense 🏆 Iva Jovic vs. Peyton Stearns | 2026 Guadalajara Final | WTA Full Match")
+        self.assertEqual((v["tn"], v["rd"], v["tour"], v.get("full")), ("guadalajara", "F", "wta", 1))
+        self.assertEqual(v["a"], [pid("Iva Jovic")])
+
+    def test_ao_classic(self):
+        v = run("ao", "Serena Williams v Martina Hingis Extended Highlights | Australian Open 2001 Quarterfinal")
+        self.assertEqual((v["tn"], v["rd"], v["yr"], v["tour"]), ("australian-open", "QF", 2001, "wta"))
+
+    def test_uso_doubles(self):
+        v = run("usopen", "Siniakova/Townsend vs. Mertens/Shnaider Full Match | 2026 US Open Semifinal")
+        self.assertEqual((v["ev"], v["tour"], v["rd"], v.get("full")), ("D", "wta", "SF", 1))
+        self.assertEqual(len(v["a"]), 2)
+        self.assertEqual(len(v["b"]), 2)
+
+    def test_uso_round_number(self):
+        v = run("usopen", "Yunchaokete Bu vs Michael Zheng Full Match | 2026 US Open Round 2")
+        self.assertEqual(v["rd"], "R64")
+        self.assertEqual(v["b"], [pid("Michael Zheng")])
+
+    def test_wimbledon_full_replay(self):
+        v = run("wimbledon", "A BLOCKBUSTER Final | Jannik Sinner vs Alexander Zverev Full Match Replay | Wimbledon 2026")
+        self.assertEqual((v["tn"], v["rd"], v.get("full"), v["a"]), ("wimbledon", "F", 1, [pid("Jannik Sinner")]))
+
+    def test_wimbledon_gentlemen(self):
+        v = run("wimbledon", "Carlos Alcaraz vs Jannik Sinner | Gentlemen's Singles Final Highlights | Wimbledon 2025")
+        self.assertEqual((v["rd"], v["tour"], v["ev"]), ("F", "atp", "S"))
+
+    def test_china_open_reversed_name(self):
+        v = run("wta", "The First Chinese Champion in China Open History 🏆 Zheng Qinwen vs. Mirra Andreeva | WTA Full Match")
+        self.assertEqual((v["tn"], v["a"], v["b"]), ("beijing", [pid("Qinwen Zheng")], [pid("Mirra Andreeva")]))
+
+    def test_osaka_is_player_not_tournament(self):
+        v = run("wta", "Naomi Osaka vs. Coco Gauff | 2025 Tokyo Semifinal | WTA Match Highlights")
+        self.assertEqual((v["tn"], v["rd"]), ("tokyo", "SF"))
+
+    def test_doubles_tennistv(self):
+        v = run("tennistv", "Granollers/Zeballos vs Arevalo/Pavic | Rome 2025 Doubles Final Highlights")
+        self.assertEqual((v["ev"], v["tour"], v["rd"]), ("D", "atp", "F"))
+
+    def test_mixed(self):
+        v = run("usopen", "Errani/Vavassori vs Swiatek/Ruud | Mixed Doubles Final Highlights | 2025 US Open")
+        self.assertEqual((v["ev"], v["tour"]), ("X", "mix"))
+
+    def test_next_gen_final(self):
+        v = run("tennistv", "Joao Fonseca vs Learner Tien | Next Gen ATP Finals 2024 Final Highlights")
+        self.assertEqual((v["tn"], v["rd"], v["yr"]), ("next-gen-finals", "F", 2024))
+
+    def test_atp_finals_round_robin(self):
+        v = run("tennistv", "Sinner vs Fritz | Nitto ATP Finals 2025 Round Robin Highlights")
+        self.assertEqual((v["tn"], v["rd"]), ("atp-finals", "RR"))
+
+
+class Korean(unittest.TestCase):
+    def test_ena_davis_cup_doubles(self):
+        v = run("ena", "[2026 데이비스컵 FINALS] 결승 이탈리아vs스페인 복식 〡L.무세티XA.바바소리 vs C.알카라스XM.그라놀러스")
+        self.assertEqual((v["tn"], v["rd"], v["ev"], v["yr"]), ("davis-cup", "F", "D", 2026))
+        self.assertEqual(set(v["a"]), {pid("Lorenzo Musetti"), pid("Andrea Vavassori")})
+        self.assertEqual(set(v["b"]), {pid("Carlos Alcaraz"), pid("Marcel Granollers")})
+
+    def test_ena_davis_cup_singles(self):
+        v = run("ena", "[2026 데이비스컵 FINALS] 준결승 영국 vs 스페인 단식 2경기 〡아서 페리 vs 카를로스 알카라스")
+        self.assertEqual((v["rd"], v["ev"], v["tour"]), ("SF", "S", "atp"))
+        self.assertEqual(v["a"], [pid("Arthur Fery")])
+
+    def test_ena_initials(self):
+        v = run("ena", "[2026 데이비스컵 FINALS] 결승 이탈리아 vs 스페인 단식 2경기 〡 F.코볼리 vs C.알카라스")
+        self.assertEqual(v["a"], [pid("Flavio Cobolli")])
+
+    def test_non_tennis_dropped(self):
+        self.assertIsNone(run("tvn", "[UFC] 이스라엘 아데산야 vs 로만 코필로프"))
+        self.assertIsNone(run("ena", "[2026 K리그 37R] 서울 vs 대전 하이라이트"))
+        self.assertIsNone(run("ena", "[2026 코리아오픈 배드민턴] 안세영 결승 하이라이트"))
+
+
+class CompilationsAndFilters(unittest.TestCase):
+    def test_top_plays_with_player(self):
+        v = run("tennistv", "This Level Should Be Illegal 🙏 | Carlos Alcaraz: Top 10 Shots Of 2026!")
+        self.assertEqual((v["k"], v["a"]), ("t", [pid("Carlos Alcaraz")]))
+
+    def test_top_plays_reel(self):
+        v = run("tennistv", "Rafa Jodar's RECORD BREAKING 2026 Season 🤩 | 2026 ATP Highlight Reel")
+        self.assertEqual((v["k"], v["a"]), ("t", [pid("Rafael Jodar")]))
+
+    def test_top_plays_generic(self):
+        v = run("rg", "Men's singles Best Points | Roland-Garros 2026")
+        self.assertEqual((v["k"], v["tn"], v["tour"]), ("t", "roland-garros", "atp"))
+        self.assertNotIn("a", v)
+
+    def test_day_highlights(self):
+        v = run("ao", "Day 5 Highlights | Australian Open 2025")
+        self.assertEqual((v["k"], v["tn"]), ("t", "australian-open"))
+
+    def test_excluded(self):
+        for ch, t in [
+            ("wimbledon", "\"Mum left a couple of times!\" | Jannik Sinner Champion's Dinner Speech | Wimbledon 2026"),
+            ("tennistv", "Hot Shot: Alcaraz's incredible tweener"),
+            ("ao", "Australian Open 2025 Draw Reaction"),
+            ("tennistv", "Sinner Press Conference | Rome 2025"),
+            ("wta", "Behind The Scenes with Coco Gauff"),
+            ("tennistv", "Jannik Sinner Practice Session | Turin"),
+            ("ao", "Australian Open 2027 | Asia Pacific Wildcard Playoffs | Saturday"),
+            ("wimbledon", "Can these Wimbledon stars draw their spirit animal? | Young Reporter puts them to the test!"),
+            ("ao", "No Sinner? No worries! AO27 predictions | Pod Laver Arena"),
+            ("wta", "Trophy Ceremony | 2025 Madrid"),
+        ]:
+            self.assertIsNone(run(ch, t), t)
+
+    def test_long_video_is_full_match(self):
+        v = run("ao", "Novak Djokovic v Roger Federer | Australian Open 2016 Semifinal", dur=3 * 3600)
+        self.assertEqual(v.get("full"), 1)
+
+
+class Learning(unittest.TestCase):
+    def test_unknown_names_are_learned(self):
+        clf = Classifier(ROOT / "config", rankings={})
+        raw = {"tennistv": {
+            "x1": {"t": "Joe Bloggs vs Jannik Sinner | Hamburg 2025 Highlights", "p": "2025-05-20T10:00:00Z"},
+            "x2": {"t": "Bloggs vs Fritz | Hamburg 2025 Quarter-Final Highlights", "p": "2025-05-21T10:00:00Z"},
+        }}
+        videos, _, _ = clf.classify_all(raw, [CHANNELS["tennistv"]])
+        by = {v["id"]: v for v in videos}
+        self.assertIn("x1", by)
+        bloggs = by["x1"]["a"][0]
+        self.assertEqual(clf.registry.p[bloggs]["name"], "Joe Bloggs")
+        self.assertEqual(clf.registry.p[bloggs]["tour"], "atp")
+        self.assertEqual(by["x2"]["a"], [bloggs])
+        self.assertEqual(by["x2"]["rd"], "QF")
+
+
+if __name__ == "__main__":
+    unittest.main()
