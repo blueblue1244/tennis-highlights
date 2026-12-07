@@ -1,8 +1,8 @@
 {
- "generated": "2026-12-07T02:18:36Z",
+ "generated": "2026-12-07T21:22:08Z",
  "per_channel": {
   "ao": {
-   "excluded-word": 1025,
+   "excluded-word": 1026,
    "no-match": 337,
    "ok": 2149,
    "too-short": 133,
@@ -24,7 +24,7 @@
   "tennistv": {
    "excluded-word": 109,
    "no-match": 264,
-   "ok": 2345,
+   "ok": 2346,
    "too-short": 20,
    "vs-unresolved": 4
   },
@@ -51,7 +51,7 @@
   "wta": {
    "excluded-word": 44,
    "no-match": 180,
-   "ok": 2597,
+   "ok": 2598,
    "too-short": 4
   }
  },
@@ -121,7 +121,6 @@
   "Christian Garin",
   "Christopher Eubanks",
   "Chun-Hsin Tseng",
-  "Clara Burel",
   "Clervie Ngounoue",
   "Coco Vandeweghe",
   "Colton Smith",
@@ -132,7 +131,6 @@
   "Daniel Jade",
   "Daniel Milavsky",
   "Danka Kovinic",
-  "Darja Semenistaja",
   "Darya Astakhova",
   "David Ferrer",
   "David Goffin",

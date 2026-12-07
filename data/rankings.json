@@ -1,6 +1,6 @@
 {
  "atp": {
-  "updated": "2026-11-26T08:00Z",
+  "updated": "2026-12-03T08:00Z",
   "source": "ESPN",
   "list": [
    {
@@ -756,7 +756,7 @@
   ]
  },
  "wta": {
-  "updated": "2026-11-26T08:00Z",
+  "updated": "2026-12-03T08:00Z",
   "source": "ESPN",
   "list": [
    {
@@ -981,33 +981,33 @@
    },
    {
     "rank": 45,
-    "first": "Kamilla",
-    "last": "Rakhimova"
-   },
-   {
-    "rank": 46,
     "first": "Hailey",
     "last": "Baptiste"
    },
    {
-    "rank": 47,
+    "rank": 46,
     "first": "Katerina",
     "last": "Siniakova"
    },
    {
-    "rank": 48,
+    "rank": 47,
     "first": "Kimberly",
     "last": "Birrell"
    },
    {
-    "rank": 49,
+    "rank": 48,
     "first": "Barbora",
     "last": "Krejcikova"
    },
    {
-    "rank": 50,
+    "rank": 49,
     "first": "Katie",
     "last": "Boulter"
+   },
+   {
+    "rank": 50,
+    "first": "Sonay",
+    "last": "Kartal"
    },
    {
     "rank": 51,
@@ -1021,38 +1021,38 @@
    },
    {
     "rank": 53,
-    "first": "Sonay",
-    "last": "Kartal"
-   },
-   {
-    "rank": 54,
     "first": "Lilli",
     "last": "Tagger"
    },
    {
-    "rank": 55,
+    "rank": 54,
     "first": "Yuliia",
     "last": "Starodubtseva"
    },
    {
-    "rank": 56,
+    "rank": 55,
     "first": "Anhelina",
     "last": "Kalinina"
    },
    {
-    "rank": 57,
+    "rank": 56,
     "first": "Paula",
     "last": "Badosa"
    },
    {
-    "rank": 58,
+    "rank": 57,
     "first": "Clara",
     "last": "Tauson"
    },
    {
-    "rank": 59,
+    "rank": 58,
     "first": "Alycia",
     "last": "Parks"
+   },
+   {
+    "rank": 59,
+    "first": "Kamilla",
+    "last": "Rakhimova"
    },
    {
     "rank": 60,
@@ -1086,38 +1086,38 @@
    },
    {
     "rank": 66,
-    "first": "Tamara",
-    "last": "Korpatsch"
-   },
-   {
-    "rank": 67,
     "first": "Claire",
     "last": "Liu"
    },
    {
-    "rank": 68,
+    "rank": 67,
     "first": "Elena-Gabriela",
     "last": "Ruse"
    },
    {
-    "rank": 69,
+    "rank": 68,
     "first": "Camila",
     "last": "Osorio"
    },
    {
-    "rank": 70,
+    "rank": 69,
     "first": "Kaitlin",
     "last": "Quevedo"
    },
    {
-    "rank": 71,
+    "rank": 70,
     "first": "Maria",
     "last": "Timofeeva"
    },
    {
-    "rank": 72,
+    "rank": 71,
     "first": "Elisabetta",
     "last": "Cocciaretto"
+   },
+   {
+    "rank": 72,
+    "first": "Tamara",
+    "last": "Korpatsch"
    },
    {
     "rank": 73,
@@ -1141,38 +1141,38 @@
    },
    {
     "rank": 77,
-    "first": "Antonia",
-    "last": "Ruzic"
-   },
-   {
-    "rank": 78,
     "first": "Alina",
     "last": "Korneeva"
    },
    {
-    "rank": 79,
+    "rank": 78,
     "first": "Oleksandra",
     "last": "Oliynykova"
    },
    {
-    "rank": 80,
+    "rank": 79,
     "first": "Mananchaya",
     "last": "Sawangkaew"
    },
    {
-    "rank": 81,
+    "rank": 80,
     "first": "Katie",
     "last": "Volynets"
    },
    {
-    "rank": 82,
+    "rank": 81,
     "first": "Jaqueline",
     "last": "Cristian"
    },
    {
-    "rank": 83,
+    "rank": 82,
     "first": "Wang",
     "last": "Xiyu"
+   },
+   {
+    "rank": 83,
+    "first": "Antonia",
+    "last": "Ruzic"
    },
    {
     "rank": 84,
@@ -1181,13 +1181,13 @@
    },
    {
     "rank": 85,
-    "first": "Harriet",
-    "last": "Dart"
+    "first": "Tereza",
+    "last": "Valentova"
    },
    {
     "rank": 86,
-    "first": "Tereza",
-    "last": "Valentova"
+    "first": "Harriet",
+    "last": "Dart"
    },
    {
     "rank": 87,
@@ -1231,13 +1231,13 @@
    },
    {
     "rank": 95,
-    "first": "Fiona",
-    "last": "Ferro"
+    "first": "Zhang",
+    "last": "Shuai"
    },
    {
     "rank": 96,
-    "first": "Petra",
-    "last": "Marcinko"
+    "first": "Fiona",
+    "last": "Ferro"
    },
    {
     "rank": 97,
@@ -1266,73 +1266,73 @@
    },
    {
     "rank": 102,
-    "first": "Leolia",
-    "last": "Jeanjean"
-   },
-   {
-    "rank": 103,
     "first": "Leyre",
     "last": "Romero Gormaz"
    },
    {
-    "rank": 104,
-    "first": "Zhang",
-    "last": "Shuai"
-   },
-   {
-    "rank": 105,
+    "rank": 103,
     "first": "Panna",
     "last": "Udvardy"
    },
    {
-    "rank": 106,
+    "rank": 104,
     "first": "Solana",
     "last": "Sierra"
    },
    {
-    "rank": 107,
+    "rank": 105,
     "first": "Kristina",
     "last": "Liutova"
    },
    {
-    "rank": 108,
+    "rank": 106,
+    "first": "Leolia",
+    "last": "Jeanjean"
+   },
+   {
+    "rank": 107,
     "first": "Emma",
     "last": "Raducanu"
    },
    {
-    "rank": 109,
+    "rank": 108,
     "first": "McCartney",
     "last": "Kessler"
    },
    {
-    "rank": 110,
-    "first": "Laura",
-    "last": "Samson"
+    "rank": 109,
+    "first": "Petra",
+    "last": "Marcinko"
    },
    {
-    "rank": 111,
+    "rank": 110,
     "first": "Lucrezia",
     "last": "Stefanini"
    },
    {
-    "rank": 112,
-    "first": "Noma",
-    "last": "Noha Akugue"
-   },
-   {
-    "rank": 113,
+    "rank": 111,
     "first": "Hanne",
     "last": "Vandewinkel"
    },
    {
-    "rank": 114,
+    "rank": 112,
     "first": "Julia",
     "last": "Grabher"
    },
    {
-    "rank": 115,
+    "rank": 113,
     "first": "Renata",
     "last": "Zarazua"
+   },
+   {
+    "rank": 114,
+    "first": "Laura",
+    "last": "Samson"
+   },
+   {
+    "rank": 115,
+    "first": "Lisa",
+    "last": "Pigato"
    },
    {
     "rank": 116,
@@ -1341,13 +1341,13 @@
    },
    {
     "rank": 117,
-    "first": "Lisa",
-    "last": "Pigato"
+    "first": "Katarzyna",
+    "last": "Kawa"
    },
    {
     "rank": 118,
-    "first": "Katarzyna",
-    "last": "Kawa"
+    "first": "Noma",
+    "last": "Noha Akugue"
    },
    {
     "rank": 119,
@@ -1356,13 +1356,13 @@
    },
    {
     "rank": 120,
-    "first": "Veronika",
-    "last": "Podrez"
+    "first": "Tatiana",
+    "last": "Prozorova"
    },
    {
     "rank": 121,
-    "first": "Tatiana",
-    "last": "Prozorova"
+    "first": "Veronika",
+    "last": "Podrez"
    },
    {
     "rank": 122,
@@ -1376,8 +1376,8 @@
    },
    {
     "rank": 124,
-    "first": "Elvina",
-    "last": "Kalieva"
+    "first": "Clara",
+    "last": "Burel"
    },
    {
     "rank": 125,
@@ -1391,43 +1391,43 @@
    },
    {
     "rank": 127,
+    "first": "Elvina",
+    "last": "Kalieva"
+   },
+   {
+    "rank": 128,
     "first": "Mary",
     "last": "Stoiana"
    },
    {
-    "rank": 128,
+    "rank": 129,
     "first": "Elizara",
     "last": "Yaneva"
    },
    {
-    "rank": 129,
-    "first": "Lucia",
-    "last": "Bronzetti"
-   },
-   {
     "rank": 130,
-    "first": "Marina",
-    "last": "Bassols Ribera"
-   },
-   {
-    "rank": 131,
-    "first": "Dominika",
-    "last": "Salkova"
-   },
-   {
-    "rank": 132,
     "first": "Julia",
     "last": "Riera"
    },
    {
+    "rank": 131,
+    "first": "Lucia",
+    "last": "Bronzetti"
+   },
+   {
+    "rank": 132,
+    "first": "Elsa",
+    "last": "Jacquemot"
+   },
+   {
     "rank": 133,
-    "first": "Rebeka",
-    "last": "Masarova"
+    "first": "Marina",
+    "last": "Bassols Ribera"
    },
    {
     "rank": 134,
-    "first": "Elsa",
-    "last": "Jacquemot"
+    "first": "Rebeka",
+    "last": "Masarova"
    },
    {
     "rank": 135,
@@ -1441,73 +1441,73 @@
    },
    {
     "rank": 137,
+    "first": "Dominika",
+    "last": "Salkova"
+   },
+   {
+    "rank": 138,
     "first": "Joanna",
     "last": "Garland"
    },
    {
-    "rank": 138,
+    "rank": 139,
     "first": "Andrea",
     "last": "Lazaro Garcia"
    },
    {
-    "rank": 139,
+    "rank": 140,
     "first": "Katie",
     "last": "Swan"
    },
    {
-    "rank": 140,
+    "rank": 141,
+    "first": "Teodora",
+    "last": "Kostovic"
+   },
+   {
+    "rank": 142,
     "first": "Simona",
     "last": "Waltert"
    },
    {
-    "rank": 141,
-    "first": "Veronika",
-    "last": "Erjavec"
-   },
-   {
-    "rank": 142,
+    "rank": 143,
     "first": "Jeline",
     "last": "Vandromme"
    },
    {
-    "rank": 143,
+    "rank": 144,
     "first": "Alice",
     "last": "Tubello"
    },
    {
-    "rank": 144,
+    "rank": 145,
     "first": "Carol Young Suh",
     "last": "Lee"
    },
    {
-    "rank": 145,
+    "rank": 146,
+    "first": "Darja",
+    "last": "Semenistaja"
+   },
+   {
+    "rank": 147,
     "first": "Han",
     "last": "Shi"
    },
    {
-    "rank": 146,
+    "rank": 148,
     "first": "Emerson",
     "last": "Jones"
    },
    {
-    "rank": 147,
-    "first": "Martyna",
-    "last": "Kubka"
-   },
-   {
-    "rank": 148,
-    "first": "Tamara",
-    "last": "Zidansek"
-   },
-   {
     "rank": 149,
-    "first": "Ajla",
-    "last": "Tomljanovic"
+    "first": "Veronika",
+    "last": "Erjavec"
    },
    {
     "rank": 150,
-    "first": "Teodora",
-    "last": "Kostovic"
+    "first": "Tamara",
+    "last": "Zidansek"
    }
   ]
  }
