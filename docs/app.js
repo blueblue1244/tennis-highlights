@@ -960,13 +960,15 @@ function shareContext() {
   if (S.view === 'players' && S.sel.length) return S.sel.map((id) => P[id]?.n).filter(Boolean).join(' vs ');
   return [S.tq.trim(), S.pq.trim()].filter(Boolean).join(' · ');
 }
+// 공유 링크는 어느 주소(github.io / pages.dev)에서 열었든 항상 대표 주소로 나가게 함
+const SITE_URL = 'https://tennistv.pages.dev/';
 function shareData() {
-  const page = location.origin + location.pathname;
+  const page = SITE_URL;
   const ctx = shareContext();
   return {
     ctx,
     url: page + location.hash,
-    image: new URL('og.png', page).href,
+    image: new URL('og.png?v=2', page).href,
     title: ctx ? `${ctx} — Tennis Highlights` : 'Tennis Highlights',
     text: ctx ? `${ctx} 테니스 하이라이트 모음` : '투어 · 그랜드슬램 테니스 하이라이트를 대회별 · 선수별로 모아 보기',
   };
