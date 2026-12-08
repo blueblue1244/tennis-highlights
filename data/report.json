@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-08T07:00:36Z",
+ "generated": "2026-12-08T20:01:05Z",
  "per_channel": {
   "ao": {
    "excluded-word": 1026,
@@ -24,21 +24,21 @@
   "tennistv": {
    "excluded-word": 109,
    "no-match": 264,
-   "ok": 2346,
+   "ok": 2347,
    "too-short": 20,
    "vs-unresolved": 4
   },
   "tvn": {
    "excluded-word": 31,
    "no-match": 28,
-   "not-tennis": 1394,
+   "not-tennis": 1398,
    "ok": 766,
    "vs-unresolved": 6
   },
   "usopen": {
    "excluded-word": 627,
    "no-match": 198,
-   "ok": 1964,
+   "ok": 1965,
    "too-short": 79,
    "vs-unresolved": 2
   },
