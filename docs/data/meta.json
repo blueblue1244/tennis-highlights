@@ -1,11 +1,20 @@
 {
- "updated": "2026-12-10T09:15:23Z",
- "added": 0,
- "total": 10596,
- "version": "9114f7060344",
+ "updated": "2026-12-11T01:04:20Z",
+ "added": 3,
+ "total": 10599,
+ "version": "4174c50c46c6",
  "source": "YouTube Data API",
  "warnings": [],
  "updates": [
+  {
+   "at": "2026-12-11T01:04:20Z",
+   "n": 3,
+   "ids": [
+    "VoifnOwZimE",
+    "rpMhxnq-9ng",
+    "Fqj7-Ywalrs"
+   ]
+  },
   {
    "at": "2026-12-10T09:15:23Z",
    "n": 0
