@@ -276,6 +276,7 @@ button { cursor: pointer; }
 .rb .tn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .rb .rd { flex: none; padding: 3px 8px 2px; border-radius: 999px; background: rgba(255, 255, 255, .93); color: #10141c; font-size: 12.5px; letter-spacing: .06em; }
 .rb time { margin-left: auto; flex: none; font-weight: 600; font-size: 14px; opacity: .92; letter-spacing: .03em; font-variant-numeric: tabular-nums; }
+.pop-note { margin: 6px 0 12px; color: var(--muted); font-size: 13.5px; }
 
 .pl {
   display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 42px; padding: 7px 12px;
@@ -300,7 +301,11 @@ button { cursor: pointer; }
 .tag.ch { background: rgba(255, 255, 255, .92); color: #111; }
 .tag.full { background: #e5484d; }
 .tag.top { background: var(--accent); color: var(--accent-ink); }
-.dur { position: absolute; right: 8px; bottom: 8px; padding: 3px 6px 2px; border-radius: 5px; background: var(--veil); color: #fff; font: 600 13px/1 var(--font-cond); letter-spacing: .04em; pointer-events: none; }
+/* views and length, bottom right of the thumbnail */
+.stats { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 5px; pointer-events: none; }
+.stats > span { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px 2px; border-radius: 5px; background: var(--veil); color: #fff; font: 600 13px/1 var(--font-cond); letter-spacing: .04em; }
+.stats .vw { font-family: var(--font-ui); font-size: 12px; letter-spacing: 0; padding-top: 3px; }
+.stats .vw svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; }
 .play {
   display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: 68px; height: 68px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .9);
@@ -309,7 +314,7 @@ button { cursor: pointer; }
 .play svg { width: 26px; height: 26px; margin-left: 4px; fill: currentColor; }
 .play:hover { background: #ff0033; border-color: #ff0033; }
 body.embed .play { display: grid; }
-.media.playing .play, .media.playing .tags, .media.playing .dur { display: none; }
+.media.playing .play, .media.playing .tags, .media.playing .stats { display: none; }
 
 .card h3 { margin: 0; padding: 10px 12px 0; font-size: 13.5px; font-weight: 500; line-height: 1.45; color: var(--muted); }
 .card h3 a { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

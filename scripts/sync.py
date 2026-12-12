@@ -34,6 +34,9 @@ KEEP_UPDATES = 30
 # (a back-fill of older uploads is not news)
 NEWS_MARGIN_DAYS = 7
 UPDATE_ID_LIMIT = 200
+# view counts are kept to this many significant digits: the site shows them as e.g. "152만회", and rounding
+# keeps most counts unchanged between runs (smaller data commits)
+VIEW_DIGITS = 3
 
 
 def now_iso():
@@ -96,6 +99,13 @@ def save_raw(ch_key, recs):
     for year, items in by_year.items():
         items = dict(sorted(items.items(), key=lambda kv: kv[1]["p"], reverse=True))
         write_records(DATA / "raw" / f"{ch_key}-{year}.json", items)
+
+
+def round_views(n):
+    if n < 10 ** VIEW_DIGITS:
+        return n
+    step = 10 ** (len(str(n)) - VIEW_DIGITS)
+    return n // step * step
 
 
 def run_classifier(raw_by_ch, channels, rankings):
@@ -195,6 +205,21 @@ def main():
                 clf, videos, stats, rejects = run_classifier(raw_by_ch, channels, rankings)
             except sources.ApiError as e:
                 warn(f"영상 길이 조회 실패 ({e.status} {e.reason})")
+
+    # view counts of every kept video, refreshed each run; the last known count stays if the API fails
+    views = read_json(DATA / "views.json", {})
+    if key and not api_dead and not args.no_fetch:
+        try:
+            fresh = sources.fetch_views(key, [v["id"] for v in videos])
+            views.update({vid: round_views(n) for vid, n in fresh.items()})
+            print(f"views: {len(fresh)} / {len(videos)} videos")
+        except sources.ApiError as e:
+            warn(f"조회수 조회 실패 ({e.status} {e.reason}) - 이전 값을 유지")
+    views = {v["id"]: views[v["id"]] for v in videos if v["id"] in views}
+    write_records(DATA / "views.json", dict(sorted(views.items())))
+    for v in videos:
+        if v["id"] in views:
+            v["vw"] = views[v["id"]]
 
     # 4) outputs
     reg = clf.registry

@@ -21,6 +21,8 @@ GitHub Actions가 매일 **한국시간 04:00, 16:00**에 새 영상을 모으�
 | Top 5 | ATP · WTA 단식 랭킹 1~5위 칩(ESPN, 매 실행 갱신). 카드에도 `#순위` 리본 |
 | 대회별 | 그랜드슬램 → ATP 마스터스 1000 → WTA 1000 → ATP 500 → WTA 500 → 파이널스 → 팀 대회 → 250 순. 대회 안에서는 연도 → 라운드(결승 → 준결승 …) 순 |
 | 선수별 | 이름 칩을 누르면 그 선수의 영상만, 두 명을 고르면 맞대결 영상만 |
+| 인기순 | 조회수 순. 같은 경기 묶음은 가장 많이 본 영상이 대표이자 순서 기준. 최근 1주 · 1개월 · 1년 · 전체(올라온 날 기준) |
+| 조회수 | 썸네일 오른쪽 아래, 영상 길이 옆 (매 실행 갱신, 유효숫자 3자리) |
 
 ## 처음 설정 (한 번만)
 
@@ -66,6 +68,7 @@ scripts/sync.py         수집 → 분류 → docs/data/*.json 작성
 scripts/sources.py      YouTube Data API(UULF 재생목록 = 쇼츠 제외), RSS, ESPN 랭킹
 scripts/classify.py     제목 → 대회 · 라운드 · 선수 · 단복식 · 풀매치/Top Plays
 data/raw/               채널별 원본 제목 캐시 (규칙 변경 시 재분류용)
+data/views.json         영상별 조회수 (API가 실패하면 이 값을 그대로 씀)
 docs/                   사이트 (index.html, styles.css, app.js, data/)
 .github/workflows/      하루 두 번 자동 실행 (예비 예약 포함)
 cloudflare/             04:00 · 16:00 정각에 위 작업을 실행하는 Worker

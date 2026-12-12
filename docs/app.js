@@ -25,6 +25,9 @@ const TIER_WORDS = {
 };
 const KO_CH = ['tvn', 'ena'];
 const PAGE = 48;
+const VIEWS = ['latest', 'tournaments', 'players', 'popular'];
+// 인기순: videos uploaded within the period, most viewed first ([key, label, days])
+const PERIODS = [['1w', '최근 1주', 7], ['1m', '최근 1개월', 30], ['1y', '최근 1년', 365], ['all', '전체', 0]];
 
 const UA = navigator.userAgent;
 const IS_ANDROID = /Android/i.test(UA);
@@ -33,7 +36,7 @@ const IS_MOBILE = IS_ANDROID || IS_IOS;
 
 const S = {
   meta: null, data: null, error: null,
-  view: 'latest', tn: null, sel: [], tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', year: 'all', ev: 'all',
+  view: 'latest', tn: null, sel: [], tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', year: 'all', ev: 'all', period: 'all',
   limit: PAGE, showAll: { atp: false, wta: false, etc: false }, playing: null,
   oppOpen: null, // id of the single selected player whose opponent picker is expanded
 };
@@ -56,6 +59,15 @@ function fmtDur(sec) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
 }
 const num = (n) => Number(n || 0).toLocaleString('ko-KR');
+// like YouTube in Korean: 987회, 1.2천회, 3.4만회, 152만회, 1.2억회
+function fmtViews(n) {
+  const cut = (x) => String(x < 10 ? Math.floor(x * 10) / 10 : Math.floor(x));
+  if (n < 1e3) return `${n}회`;
+  if (n < 1e4) return `${cut(n / 1e3)}천회`;
+  if (n < 1e8) return `${cut(n / 1e4)}만회`;
+  return `${cut(n / 1e8)}억회`;
+}
+const viewsOf = (v) => v.vw ?? -1;
 
 /* ------------------------------------------------------------ data helpers */
 function surfaceOf(v) {
@@ -218,6 +230,7 @@ function buildHash() {
   if (S.tour !== 'all') q.set('tour', S.tour);
   if (S.kind !== 'all') q.set('kind', S.kind);
   if (S.ch !== 'all') q.set('ch', S.ch);
+  if (S.view === 'popular' && S.period !== 'all') q.set('pd', S.period);
   if (S.view === 'tournaments' && S.tn) {
     if (S.year !== 'all') q.set('y', S.year);
     if (S.ev !== 'all') q.set('ev', S.ev);
@@ -230,7 +243,7 @@ function parseHash() {
   const [path, qs = ''] = raw.split('?');
   const [view, ...rest] = path.split('/');
   const sub = rest.join('/');
-  S.view = ['latest', 'tournaments', 'players'].includes(view) ? view : 'latest';
+  S.view = VIEWS.includes(view) ? view : 'latest';
   S.tn = S.view === 'tournaments' && sub ? decodeURIComponent(sub) : null;
   S.sel = S.view === 'players' && sub ? sub.split(',').map(decodeURIComponent).filter(Boolean).slice(0, 2) : (S.view === 'players' ? S.sel : []);
   const q = new URLSearchParams(qs);
@@ -241,6 +254,7 @@ function parseHash() {
   S.ch = q.get('ch') || 'all';
   S.year = q.get('y') || 'all';
   S.ev = q.get('ev') || 'all';
+  S.period = PERIODS.some(([k]) => k === q.get('pd')) ? q.get('pd') : 'all';
 }
 function nav(patch, { push = true, scroll = false } = {}) {
   if ('sel' in patch) S.oppOpen = null; // a new selection starts with the opponent picker folded
@@ -296,6 +310,7 @@ function appUrl(id) {
 }
 const YT_ICON = '<svg viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#ff0033"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg>';
 const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l14-8z"/></svg>';
+const EYE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.2"/></svg>';
 
 // group: number of videos of the same match, for the card that stands for them
 function card(v, { cls = '', attrs = '', group = 0 } = {}) {
@@ -315,7 +330,7 @@ function card(v, { cls = '', attrs = '', group = 0 } = {}) {
   <div class="media">
     <a class="thumb" href="${webUrl(v.id)}" target="_blank" rel="noopener" aria-label="유튜브에서 열기: ${esc(v.t)}"><img loading="lazy" decoding="async" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""></a>
     <div class="tags">${tags.join('')}</div>
-    ${v.dur ? `<span class="dur">${fmtDur(v.dur)}</span>` : ''}
+    ${v.vw != null || v.dur ? `<div class="stats">${v.vw != null ? `<span class="vw" title="조회수 ${fmtViews(v.vw)}">${EYE_ICON}${fmtViews(v.vw)}</span>` : ''}${v.dur ? `<span class="dur">${fmtDur(v.dur)}</span>` : ''}</div>` : ''}
     ${group ? `<span class="mg-count" aria-hidden="true">${STACK_ICON}${group}</span>` : ''}
     <button class="play" type="button" data-play="${id}" aria-label="이 페이지에서 재생">${PLAY_ICON}</button>
   </div>
@@ -340,7 +355,8 @@ function versionRank(v) {
   if (KO_CH.includes(v.ch)) return 1;
   return /\bhighlights?\b/.test(t) ? 0 : 5;
 }
-function groupItems(list) {
+// byViews (인기순): the most viewed video of a match leads it, and matches go by that count
+function groupItems(list, { byViews = false } = {}) {
   const items = [], at = new Map();
   for (const v of list) {
     if (v._g && at.has(v._g)) items[at.get(v._g)].push(v);
@@ -349,7 +365,11 @@ function groupItems(list) {
       items.push([v]);
     }
   }
-  for (const vs of items) if (vs.length > 1) vs.sort((x, y) => versionRank(x) - versionRank(y));
+  const order = byViews
+    ? (x, y) => viewsOf(y) - viewsOf(x) || versionRank(x) - versionRank(y)
+    : (x, y) => versionRank(x) - versionRank(y);
+  for (const vs of items) if (vs.length > 1) vs.sort(order);
+  if (byViews) items.sort((x, y) => viewsOf(y[0]) - viewsOf(x[0])); // stable: equal counts stay newest first
   return items;
 }
 const videoCount = (items) => items.reduce((n, vs) => n + vs.length, 0);
@@ -480,8 +500,8 @@ function toggleDrawer(group) {
 
 let PAGED = null;
 const moreLabel = (left) => `더 보기 (${num(left)}개 남음)`;
-function grid(list, { paged = true } = {}) {
-  const items = groupItems(list);
+function grid(list, { paged = true, byViews = false } = {}) {
+  const items = groupItems(list, { byViews });
   if (paged) PAGED = items;
   const shown = paged ? items.slice(0, S.limit) : items;
   const more = paged && items.length > shown.length
@@ -499,6 +519,19 @@ function renderLatest() {
   if (pq && pq.length === 2) title = '맞대결';
   return `<div class="result-head"><h2>${title}</h2><span class="cnt">영상 ${num(list.length)}개</span></div>` +
     (list.length ? grid(list) : emptyState('조건에 맞는 영상이 없습니다.', ' 검색어나 필터를 바꿔 보세요.'));
+}
+
+function renderPopular() {
+  const [key, , days] = PERIODS.find(([k]) => k === S.period) || PERIODS[PERIODS.length - 1];
+  const from = days ? new Date(Date.now() - days * 864e5).toISOString().slice(0, 19) + 'Z' : '';
+  const list = VIDEOS.filter(makeFilter()).filter((v) => !from || v.at >= from);
+  const chips = `<div class="detail-filters chips" role="group" aria-label="올라온 기간">${PERIODS.map(([k, l]) =>
+    `<button type="button" class="chip${k === key ? ' on' : ''}" data-period="${k}" aria-pressed="${k === key}">${l}</button>`).join('')}</div>`;
+  const note = VIDEOS.some((v) => v.vw != null) ? ''
+    : '<p class="pop-note">조회수는 다음 자동 업데이트부터 모입니다. 그 전까지는 최신순으로 보입니다.</p>';
+  return `<div class="result-head"><h2>인기 하이라이트</h2><span class="cnt">영상 ${num(list.length)}개 · 조회수 순</span></div>` +
+    chips + note +
+    (list.length ? grid(list, { byViews: true }) : emptyState('이 기간에 올라온 영상이 없습니다.', ' 기간이나 필터를 바꿔 보세요.'));
 }
 
 function renderTournamentTiles() {
@@ -725,6 +758,7 @@ function render() {
   }
   if (S.view === 'tournaments') view.innerHTML = S.tn ? renderTournamentDetail() : renderTournamentTiles();
   else if (S.view === 'players') view.innerHTML = renderPlayers();
+  else if (S.view === 'popular') view.innerHTML = renderPopular();
   else view.innerHTML = renderLatest();
   observeMore();
 }
@@ -960,7 +994,12 @@ function shareContext() {
     if (info) return [info.name, info.tourLabel, S.year !== 'all' ? S.year : ''].filter(Boolean).join(' ');
   }
   if (S.view === 'players' && S.sel.length) return S.sel.map((id) => P[id]?.n).filter(Boolean).join(' vs ');
-  return [S.tq.trim(), S.pq.trim()].filter(Boolean).join(' · ');
+  const search = [S.tq.trim(), S.pq.trim()];
+  if (S.view === 'popular') {
+    const p = PERIODS.find(([k]) => k === S.period);
+    return ['인기 하이라이트', p && p[0] !== 'all' ? p[1] : '', ...search].filter(Boolean).join(' · ');
+  }
+  return search.filter(Boolean).join(' · ');
 }
 // 공유 링크는 어느 주소(github.io / pages.dev)에서 열었든 항상 대표 주소로 나가게 함
 const SITE_URL = 'https://tennistv.pages.dev/';
@@ -1138,7 +1177,7 @@ function bind() {
     nav({ view: 'players', sel: toggleSel(b.dataset.top, S.view === 'players' ? S.sel : []) }, { scroll: true });
   });
   $('#view').addEventListener('click', (e) => {
-    const el = e.target.closest('[data-play],[data-more],[data-tile],[data-back],[data-year],[data-ev],[data-player],[data-clearsel],[data-opp],[data-oppall],[data-mgopen],[data-mgclose],[data-mgstep],[data-mgdot],[data-showall],[data-app]');
+    const el = e.target.closest('[data-play],[data-more],[data-tile],[data-back],[data-year],[data-ev],[data-player],[data-clearsel],[data-opp],[data-oppall],[data-mgopen],[data-mgclose],[data-mgstep],[data-mgdot],[data-showall],[data-app],[data-period]');
     if (!el) return;
     if (el.hasAttribute('data-opp')) toggleOpp(el);
     else if (el.hasAttribute('data-oppall')) toggleOppAll(el);
@@ -1157,6 +1196,7 @@ function bind() {
     else if (el.hasAttribute('data-back')) nav({ tn: null, year: 'all', ev: 'all' });
     else if (el.dataset.year) nav({ year: el.dataset.year }, { push: false });
     else if (el.dataset.ev) nav({ ev: el.dataset.ev }, { push: false });
+    else if (el.dataset.period) nav({ period: el.dataset.period }, { push: false });
     else if (el.dataset.player) nav({ sel: toggleSel(el.dataset.player, S.sel) });
     else if (el.hasAttribute('data-clearsel')) nav({ sel: [] });
     else if (el.dataset.showall) {

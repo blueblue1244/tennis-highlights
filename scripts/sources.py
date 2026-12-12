@@ -149,6 +149,20 @@ def fetch_durations(key, ids):
     return out
 
 
+def fetch_views(key, ids):
+    """View counts (videos whose count is hidden, private or deleted are left out)."""
+    out = {}
+    ids = list(ids)
+    for i in range(0, len(ids), 50):
+        chunk = ids[i:i + 50]
+        resp = api_get(key, "videos", part="statistics", id=",".join(chunk), maxResults=50)
+        for it in resp.get("items", []):
+            n = it.get("statistics", {}).get("viewCount")
+            if n is not None and str(n).isdigit():
+                out[it["id"]] = int(n)
+    return out
+
+
 NS = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
 
 
