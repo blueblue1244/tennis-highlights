@@ -1,11 +1,25 @@
 {
- "updated": "2026-12-11T10:49:06Z",
- "added": 0,
- "total": 10453,
- "version": "c73d60936c4a",
+ "updated": "2026-12-12T00:43:43Z",
+ "added": 6,
+ "total": 22157,
+ "version": "12c58f3459fe",
  "source": "YouTube Data API",
  "warnings": [],
  "updates": [
+  {
+   "at": "2026-12-12T00:43:43Z",
+   "n": 6,
+   "mode": "backfill",
+   "old": 11697,
+   "ids": [
+    "V24SOdFlxTw",
+    "HbtoATpjQM0",
+    "BnrlkfMD-LY",
+    "ddnKJFcA9Ug",
+    "KWK1q0J3ysc",
+    "sELaaf0WlnU"
+   ]
+  },
   {
    "at": "2026-12-11T10:49:06Z",
    "n": 0
