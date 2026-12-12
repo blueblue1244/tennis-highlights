@@ -356,7 +356,8 @@ function versionRank(v) {
   return /\bhighlights?\b/.test(t) ? 0 : 5;
 }
 // byViews (인기순): the most viewed video of a match leads it, and matches go by that count
-function groupItems(list, { byViews = false } = {}) {
+// byDate (최신): the newest video of a match leads it
+function groupItems(list, { byViews = false, byDate = false } = {}) {
   const items = [], at = new Map();
   for (const v of list) {
     if (v._g && at.has(v._g)) items[at.get(v._g)].push(v);
@@ -367,7 +368,9 @@ function groupItems(list, { byViews = false } = {}) {
   }
   const order = byViews
     ? (x, y) => viewsOf(y) - viewsOf(x) || versionRank(x) - versionRank(y)
-    : (x, y) => versionRank(x) - versionRank(y);
+    : byDate
+      ? (x, y) => (x.at < y.at) - (x.at > y.at) || versionRank(x) - versionRank(y)
+      : (x, y) => versionRank(x) - versionRank(y);
   for (const vs of items) if (vs.length > 1) vs.sort(order);
   if (byViews) items.sort((x, y) => viewsOf(y[0]) - viewsOf(x[0])); // stable: equal counts stay newest first
   return items;
@@ -500,8 +503,8 @@ function toggleDrawer(group) {
 
 let PAGED = null;
 const moreLabel = (left) => `더 보기 (${num(left)}개 남음)`;
-function grid(list, { paged = true, byViews = false } = {}) {
-  const items = groupItems(list, { byViews });
+function grid(list, { paged = true, byViews = false, byDate = false } = {}) {
+  const items = groupItems(list, { byViews, byDate });
   if (paged) PAGED = items;
   const shown = paged ? items.slice(0, S.limit) : items;
   const more = paged && items.length > shown.length
@@ -518,7 +521,7 @@ function renderLatest() {
   let title = filtered ? '검색 결과' : '최신 하이라이트';
   if (pq && pq.length === 2) title = '맞대결';
   return `<div class="result-head"><h2>${title}</h2><span class="cnt">영상 ${num(list.length)}개</span></div>` +
-    (list.length ? grid(list) : emptyState('조건에 맞는 영상이 없습니다.', ' 검색어나 필터를 바꿔 보세요.'));
+    (list.length ? grid(list, { byDate: true }) : emptyState('조건에 맞는 영상이 없습니다.', ' 검색어나 필터를 바꿔 보세요.'));
 }
 
 function renderPopular() {
