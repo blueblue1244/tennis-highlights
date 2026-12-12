@@ -36,8 +36,8 @@ class MatchHighlights(unittest.TestCase):
         self.assertEqual(v["a"], [pid("Iva Jovic")])
 
     def test_ao_classic(self):
-        v = run("ao", "Serena Williams v Martina Hingis Extended Highlights | Australian Open 2001 Quarterfinal")
-        self.assertEqual((v["tn"], v["rd"], v["yr"], v["tour"]), ("australian-open", "QF", 2001, "wta"))
+        v = run("ao", "Serena Williams v Sloane Stephens Extended Highlights | Australian Open 2013 Quarterfinal")
+        self.assertEqual((v["tn"], v["rd"], v["yr"], v["tour"]), ("australian-open", "QF", 2013, "wta"))
 
     def test_uso_doubles(self):
         v = run("usopen", "Siniakova/Townsend vs. Mertens/Shnaider Full Match | 2026 US Open Semifinal")
@@ -212,6 +212,15 @@ class CompilationsAndFilters(unittest.TestCase):
         self.assertIsNone(run("usopen", "Coco Gauff Wins Epic 39-Shot Rally | 2026 US Open", dur=112))
         self.assertIsNotNone(run("ao", title, dur=120))
         self.assertIsNotNone(run("ao", title))  # length not fetched yet: kept until it is known
+
+    def test_matches_before_2012_are_left_out(self):
+        self.assertIsNone(run("ao", "Roger Federer v Lleyton Hewitt Full Match | Australian Open 2010 Fourth Round"))
+        self.assertIsNone(run("usopen", "Chris Evert vs. Tracy Austin Iconic Full Match | 1979 US Open Final"))
+        self.assertIsNone(run("tennistv", "When Tennis Becomes WAR: Andy Murray vs Novak Djokovic Epic! | Rome 2011 Extended Highlights"))
+        v = run("ao", "Novak Djokovic v Rafael Nadal Full Match | Australian Open 2012 Final")
+        self.assertEqual((v["k"], v["yr"]), ("m", 2012))
+        # no year in the title: the upload year counts
+        self.assertIsNotNone(run("tennistv", "Carlos Alcaraz vs Jannik Sinner Extended Highlights", published="2022-05-01T10:00:00Z"))
 
 
 class Learning(unittest.TestCase):

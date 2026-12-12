@@ -780,15 +780,17 @@ function renderUpdatePanel() {
     return;
   }
   const rows = (m.updates || []).map((u) => {
-    const label = u.mode === 'initial' ? `초기 수집 ${num(u.n)}개` : (u.n ? `새 영상 ${num(u.n)}개` : '새 영상 없음');
+    // u.old = older uploads found by a back-fill (e.g. when the collection was extended back to 2022): not news
+    const label = u.mode === 'initial' ? `초기 수집 ${num(u.n)}개`
+      : [u.n || !u.old ? (u.n ? `새 영상 ${num(u.n)}개` : '새 영상 없음') : '', u.old ? `지난 영상 ${num(u.old)}개 추가` : ''].filter(Boolean).join(' · ');
     const items = (u.ids || []).map((id) => BY_ID.get(id)).filter(Boolean);
-    if (!items.length) return `<div class="upd"><div class="row"><time>${esc(fmtDateTime(u.at))}</time><span class="n${u.n ? '' : ' zero'}">${label}</span></div></div>`;
+    if (!items.length) return `<div class="upd"><div class="row"><time>${esc(fmtDateTime(u.at))}</time><span class="n${u.n || u.old ? '' : ' zero'}">${label}</span></div></div>`;
     const extra = u.n > items.length ? `<li class="meta">외 ${num(u.n - items.length)}개</li>` : '';
     return `<details class="upd"><summary><time>${esc(fmtDateTime(u.at))}</time><span class="n">${label}</span></summary><ul>${items.map(updateLine).join('')}${extra}</ul></details>`;
   }).join('');
   const warn = (m.warnings || []).length ? `<p class="warn">${m.warnings.map(esc).join('<br>')}</p>` : '';
   panel.innerHTML = `<h2>업데이트 내역</h2>
-    <p class="sub">매일 한국시간 06:00 · 17:00 자동 수집 · 전체 영상 ${num(m.total)}개 · 수집 방식 ${esc(m.source || '')}${m.rankings?.atp ? ` · 랭킹 기준 ${esc(fmtDate(m.rankings.atp))}` : ''}</p>${warn}${rows || '<p class="sub">내역이 없습니다.</p>'}`;
+    <p class="sub">매일 한국시간 04:00 · 16:00 자동 수집 · 전체 영상 ${num(m.total)}개 · 수집 방식 ${esc(m.source || '')}${m.rankings?.atp ? ` · 랭킹 기준 ${esc(fmtDate(m.rankings.atp))}` : ''}</p>${warn}${rows || '<p class="sub">내역이 없습니다.</p>'}`;
 }
 function toggleUpdatePanel(force) {
   const panel = $('#update-panel');
@@ -968,7 +970,7 @@ function shareData() {
   return {
     ctx,
     url: page + location.hash,
-    image: new URL('og.png?v=2', page).href,
+    image: new URL('og.png?v=3', page).href,
     title: ctx ? `${ctx} — Tennis Highlights` : 'Tennis Highlights',
     text: ctx ? `${ctx} 테니스 하이라이트 모음` : '투어 · 그랜드슬램 테니스 하이라이트를 대회별 · 선수별로 모아 보기',
   };

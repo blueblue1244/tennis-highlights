@@ -1,7 +1,10 @@
 # Tennis Highlights
 
 테니스 공식 유튜브 채널의 하이라이트를 **대회별 · 선수별**로 모아 보는 정적 사이트입니다.
-GitHub Actions가 매일 **한국시간 06:00, 17:00**에 새 영상을 모으고 분류해 `docs/data/`에 커밋하면, GitHub Pages가 `docs/` 폴더를 그대로 사이트로 보여 줍니다.
+GitHub Actions가 매일 **한국시간 04:00, 16:00**에 새 영상을 모으고 분류해 `docs/data/`에 커밋하면, GitHub Pages가 `docs/` 폴더를 그대로 사이트로 보여 줍니다.
+정각 실행은 Cloudflare Worker가 맡고(`cloudflare/README.md`), GitHub 자체 예약은 예비용입니다.
+
+- 수집 범위: 2022-01-01 이후 올라온 영상. 그중 2분 미만 영상과 2012년 이전 경기(제목의 연도 기준) 영상은 뺍니다.
 
 - 사이트: https://blueblue1244.github.io/tennis-highlights/
 - 수집 채널: Tennis TV, WTA, Australian Open, Roland-Garros, Wimbledon, US Open, tvN SPORTS, ENA SPORTS (`config/channels.json`)
@@ -25,7 +28,9 @@ GitHub Actions가 매일 **한국시간 06:00, 17:00**에 새 영상을 모으�
    이름 `YOUTUBE_API_KEY`, 값에 YouTube Data API v3 키.
 2. **Pages 켜기**: Settings → Pages → Source `Deploy from a branch` → Branch `main`, 폴더 `/docs` → Save.
 3. **첫 수집 실행**: Actions → `Update highlights` → Run workflow.
-   첫 실행은 채널마다 2025-01-01까지 거슬러 올라가 모으므로 10~20분쯤 걸립니다. 이후에는 하루 두 번 자동으로 새 영상만 가져옵니다.
+   첫 실행은 채널마다 2022-01-01까지 거슬러 올라가 모으므로 10~20분쯤 걸립니다. 이후에는 하루 두 번 자동으로 새 영상만 가져옵니다.
+   (`scripts/sync.py`의 `SINCE`를 더 이른 날짜로 바꾸면 다음 실행에서 모든 채널을 그 날짜까지 한 번 다시 훑습니다.)
+4. **정시 실행 (선택)**: `cloudflare/README.md` 순서대로 Cloudflare Worker를 만들면 04:00 · 16:00 정각에 실행됩니다.
 
 API 키가 없거나 할당량이 바닥나면 RSS(채널별 최근 15개)로 대신 수집하고, 업데이트 내역에 경고를 남깁니다.
 
@@ -62,5 +67,6 @@ scripts/sources.py      YouTube Data API(UULF 재생목록 = 쇼츠 제외), RSS
 scripts/classify.py     제목 → 대회 · 라운드 · 선수 · 단복식 · 풀매치/Top Plays
 data/raw/               채널별 원본 제목 캐시 (규칙 변경 시 재분류용)
 docs/                   사이트 (index.html, styles.css, app.js, data/)
-.github/workflows/      하루 두 번 자동 실행
+.github/workflows/      하루 두 번 자동 실행 (예비 예약 포함)
+cloudflare/             04:00 · 16:00 정각에 위 작업을 실행하는 Worker
 ```

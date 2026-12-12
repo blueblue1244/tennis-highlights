@@ -1,13 +1,16 @@
 name: Update highlights
 
+# 정시 실행: Cloudflare Worker(cloudflare/trigger-update.js)가 매일 04:00 · 16:00 KST에 workflow_dispatch로 실행합니다.
+# 아래 schedule은 예비용입니다. GitHub 예약은 몇 시간씩 늦게 돌 수 있어서, 그 회차가 이미 실행됐으면
+# (가장 최근 04:00 또는 16:00 이후에 업데이트가 있었으면) 아무것도 하지 않고 끝납니다.
 on:
   schedule:
-    - cron: "0 21 * * *"   # 매일 06:00 KST
-    - cron: "0 8 * * *"    # 매일 17:00 KST
+    - cron: "10 19 * * *"   # 예비: 매일 04:10 KST
+    - cron: "10 7 * * *"    # 예비: 매일 16:10 KST
   workflow_dispatch:
     inputs:
       backfill:
-        description: "2025-01-01부터 모든 채널을 다시 훑기"
+        description: "2022-01-01부터 모든 채널을 다시 훑기"
         type: boolean
         default: false
 
@@ -24,20 +27,43 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main   # the latest data, also when a late schedule run waited behind another run
 
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
+      - name: Skip if this slot already ran
+        id: gate
+        if: github.event_name == 'schedule'
+        run: |
+          python - <<'EOF'
+          import json, os
+          from datetime import datetime, timedelta, timezone
+          kst = timezone(timedelta(hours=9))
+          now = datetime.now(kst)
+          today = [now.replace(hour=h, minute=0, second=0, microsecond=0) for h in (4, 16)]
+          slot = max(s for s in today + [t - timedelta(days=1) for t in today] if s <= now)
+          last = json.load(open("data/state.json", encoding="utf-8")).get("last_run", "")
+          done = bool(last) and datetime.fromisoformat(last.replace("Z", "+00:00")) >= slot - timedelta(minutes=5)
+          print(f"slot {slot:%m-%d %H:%M} KST, last run {last or '-'} -> {'skip' if done else 'run'}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"skip={'true' if done else 'false'}\n")
+          EOF
+
       - name: Classifier tests
+        if: steps.gate.outputs.skip != 'true'
         run: python -m unittest discover -s tests
 
       - name: Collect and classify
+        if: steps.gate.outputs.skip != 'true'
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: python scripts/sync.py ${{ inputs.backfill && '--backfill' || '' }}
 
       - name: Commit data
+        if: steps.gate.outputs.skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

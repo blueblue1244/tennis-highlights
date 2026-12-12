@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Collect tennis highlights: fetch channel uploads -> classify titles -> write docs/data/*.json.
 
-    python scripts/sync.py              # normal run (first run per channel back-fills from 2025-01-01)
-    python scripts/sync.py --backfill   # re-scan every channel back to 2025-01-01
+    python scripts/sync.py              # normal run (first run per channel back-fills from 2022-01-01)
+    python scripts/sync.py --backfill   # re-scan every channel back to 2022-01-01
     python scripts/sync.py --no-fetch   # re-classify cached videos only (after editing config/*.json)
     python scripts/sync.py --rss        # ignore the API key, read RSS feeds (latest ~15 per channel)
 
@@ -16,7 +16,7 @@ import os
 import sys
 import time
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -28,8 +28,11 @@ from classify import Classifier, load_json  # noqa: E402
 from textutil import fold, name_key  # noqa: E402
 
 CONFIG, DATA, OUT = ROOT / "config", ROOT / "data", ROOT / "docs" / "data"
-SINCE = "2025-01-01T00:00:00Z"
+SINCE = "2022-01-01T00:00:00Z"
 KEEP_UPDATES = 30
+# a video first seen in a run is news only if it was published at most this long before the previous run
+# (a back-fill of older uploads is not news)
+NEWS_MARGIN_DAYS = 7
 UPDATE_ID_LIMIT = 200
 
 
@@ -113,6 +116,11 @@ def main():
     channels = load_json(CONFIG / "channels.json")
     state = read_json(DATA / "state.json", {"since": SINCE, "backfilled": {}})
     since = state.get("since", SINCE)
+    if SINCE < since:
+        # the collection now starts earlier: scan every channel back to the new start once
+        since = SINCE
+        state["backfilled"] = {}
+    prev_run = state.get("last_run")
     key = "" if args.rss else load_api_key()
     api_dead = False
     warnings = []
@@ -250,14 +258,23 @@ def main():
 
     prev_ids = {v["id"] for v in read_json(OUT / "videos.json", {}).get("videos", [])}
     meta_prev = read_json(OUT / "meta.json", {})
-    # "new" = uploads first seen in this run; old videos that only pass after a rule change are not news
-    added = [v for v in videos if v["id"] not in prev_ids and (not prev_ids or v["id"] in new_ids)]
+    # "new" = uploads first seen in this run and published lately; old videos that only pass after a rule
+    # change, or older uploads found by a back-fill, are not news
+    news_from = ""
+    if prev_run:
+        news_from = (datetime.fromisoformat(prev_run.replace("Z", "+00:00")) - timedelta(days=NEWS_MARGIN_DAYS)) \
+            .strftime("%Y-%m-%dT%H:%M:%SZ")
+    first_seen = [v for v in videos if v["id"] not in prev_ids and (not prev_ids or v["id"] in new_ids)]
+    added = [v for v in first_seen if not prev_ids or v["at"] >= news_from]
+    older = len(first_seen) - len(added)
     run_at = now_iso()
     entry = {"at": run_at, "n": len(added)}
     if not prev_ids:
         entry["mode"] = "initial"
-    elif args.backfill:
+    elif args.backfill or older:
         entry["mode"] = "backfill"
+    if older and prev_ids:
+        entry["old"] = older
     if added and prev_ids:
         entry["ids"] = [v["id"] for v in added[:UPDATE_ID_LIMIT]]
     updates = [entry] + meta_prev.get("updates", [])

@@ -4,7 +4,8 @@
   "ao": {
    "excluded-word": 1026,
    "no-match": 337,
-   "ok": 2150,
+   "ok": 2090,
+   "too-old": 60,
    "too-short": 133,
    "vs-unresolved": 2
   },
@@ -18,13 +19,15 @@
   "rg": {
    "excluded-word": 261,
    "no-match": 94,
-   "ok": 293,
+   "ok": 285,
+   "too-old": 8,
    "too-short": 75
   },
   "tennistv": {
    "excluded-word": 109,
    "no-match": 266,
-   "ok": 2352,
+   "ok": 2322,
+   "too-old": 30,
    "too-short": 20,
    "vs-unresolved": 4
   },
@@ -38,14 +41,16 @@
   "usopen": {
    "excluded-word": 627,
    "no-match": 198,
-   "ok": 1965,
+   "ok": 1924,
+   "too-old": 41,
    "too-short": 79,
    "vs-unresolved": 2
   },
   "wimbledon": {
    "excluded-word": 300,
    "no-match": 178,
-   "ok": 456,
+   "ok": 449,
+   "too-old": 7,
    "too-short": 60
   },
   "wta": {

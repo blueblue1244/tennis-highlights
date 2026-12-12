@@ -60,6 +60,8 @@ DOUBLES_RE = re.compile(r"\bdoubles\b|복식", re.I)
 YEAR_RE = re.compile(r"(?<!\d)(19[5-9]\d|20[0-4]\d)(?!\d)")
 # videos shorter than this (seconds) are left out; a video whose length is not known yet stays until it is
 MIN_SECONDS = 120
+# matches (and reels) from before this year are left out; the year is the one in the title, else the upload year
+MIN_YEAR = 2012
 # several matches in one video: "Round of 16 featuring X, Y and more"; "A Faces B; C & D Clash" counts
 # only when 3+ players are named ("Shelton vs Mannarino; One Of The Best Matches" is one match)
 MULTI_RE = re.compile(r"\bfeaturing\b|\bfeatures?\b|(?:\band|&)\s*(?:many\s+|lots\s+)?more\b", re.I)
@@ -934,6 +936,8 @@ class Classifier:
 
         ym = YEAR_RE.search(folded)
         year = int(ym.group(1)) if ym else int(rec["p"][:4])
+        if year < MIN_YEAR:
+            return None, "too-old"
 
         v = {"id": vid, "t": title, "ch": ch["key"], "at": rec["p"], "k": kind}
         if dur:
