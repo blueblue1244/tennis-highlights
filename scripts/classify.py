@@ -8,7 +8,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from textutil import (fold, has_hangul, name_key, slug, strip_ko_particle,
+from textutil import (fold, has_hangul, name_key, nfc, slug, strip_ko_particle,
                       strip_symbols, tokenize)
 
 # ---------------------------------------------------------------- constants
@@ -688,7 +688,7 @@ class Classifier:
 
     # -- pre-filter
     def prefilter(self, title, ch):
-        clean = strip_symbols(title)
+        clean = strip_symbols(nfc(title))
         if self.exclude_re.search(clean):
             return None, "excluded-word"
         if ch.get("tennis_gate") and (not self.gate_re.search(clean) or self.nontennis_re.search(clean)):
@@ -828,7 +828,7 @@ class Classifier:
         return ids, [], len(ids) > 2
 
     def classify(self, vid, rec, ch):
-        title = rec["t"]
+        title = nfc(rec["t"])
         if rec.get("d") is not None and rec["d"] < MIN_SECONDS:
             return None, "too-short"
         clean, reason = self.prefilter(title, ch)

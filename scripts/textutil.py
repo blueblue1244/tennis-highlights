@@ -9,6 +9,12 @@ _SPECIAL = str.maketrans({
 _HANGUL_RE = re.compile(r"[가-힣㄰-㆏ᄀ-ᇿ]")
 
 
+def nfc(s):
+    """Composed form of a title. Some uploads (typed on a Mac) store Hangul as separate jamo:
+    it looks the same on screen but matches none of the Korean words in the rules."""
+    return unicodedata.normalize("NFC", s or "")
+
+
 def has_hangul(s):
     return bool(_HANGUL_RE.search(s or ""))
 

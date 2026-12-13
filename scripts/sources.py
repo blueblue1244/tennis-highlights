@@ -8,6 +8,8 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
+from textutil import nfc
+
 API = "https://www.googleapis.com/youtube/v3/"
 UA = "Mozilla/5.0 (compatible; tennis-highlights-sync/1.0)"
 
@@ -95,7 +97,7 @@ def fetch_uploads(key, channel_id, known, since, backfill, max_pages_incremental
             sn, cd = it.get("snippet", {}), it.get("contentDetails", {})
             vid = cd.get("videoId") or sn.get("resourceId", {}).get("videoId")
             pub = cd.get("videoPublishedAt") or sn.get("publishedAt")
-            title = sn.get("title") or ""
+            title = nfc(sn.get("title"))
             if not vid or not pub or title in ("Private video", "Deleted video"):
                 continue
             pub = _iso(pub)
@@ -175,7 +177,7 @@ def fetch_rss(channel_id):
         link = (e.find("a:link", NS).attrib.get("href") or "") if e.find("a:link", NS) is not None else ""
         if "/shorts/" in link:
             continue
-        out.append({"id": e.find("yt:videoId", NS).text, "t": e.find("a:title", NS).text or "",
+        out.append({"id": e.find("yt:videoId", NS).text, "t": nfc(e.find("a:title", NS).text),
                     "p": _iso(e.find("a:published", NS).text)})
     return out
 

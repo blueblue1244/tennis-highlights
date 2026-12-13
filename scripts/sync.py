@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 
 import sources  # noqa: E402
 from classify import Classifier, load_json  # noqa: E402
-from textutil import fold, name_key  # noqa: E402
+from textutil import fold, name_key, nfc  # noqa: E402
 
 CONFIG, DATA, OUT = ROOT / "config", ROOT / "data", ROOT / "docs" / "data"
 SINCE = "2022-01-01T00:00:00Z"
@@ -90,6 +90,8 @@ def load_raw(ch_key):
     recs = {}
     for f in sorted((DATA / "raw").glob(f"{ch_key}-*.json")):
         recs.update(read_json(f, {}))
+    for r in recs.values():
+        r["t"] = nfc(r["t"])  # titles saved before titles were normalized
     return recs
 
 

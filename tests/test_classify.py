@@ -159,6 +159,18 @@ class Korean(unittest.TestCase):
         self.assertEqual((v["rd"], v["ev"], v["tour"]), ("SF", "S", "atp"))
         self.assertEqual(v["a"], [pid("Arthur Fery")])
 
+    def test_decomposed_hangul_title(self):
+        # ENA uploaded the 2026 Davis Cup Finals with titles in decomposed jamo (NFD): same on screen,
+        # but none of the Korean words matched, so every one of them was dropped as 'not tennis'
+        import unicodedata
+        title = "[2026 데이비스컵 FINALS] 결승 이탈리아 vs 스페인 단식 1경기 〡L.무세티 vs 라파엘 호다르"
+        nfd = unicodedata.normalize("NFD", title)
+        self.assertNotEqual(nfd, title)
+        v = run("ena", nfd)
+        self.assertEqual((v["tn"], v["rd"], v["ev"]), ("davis-cup", "F", "S"))
+        self.assertEqual(v["t"], title)  # stored and shown in composed form
+        self.assertEqual(v["a"], [pid("Lorenzo Musetti")])
+
     def test_ena_initials(self):
         v = run("ena", "[2026 데이비스컵 FINALS] 결승 이탈리아 vs 스페인 단식 2경기 〡 F.코볼리 vs C.알카라스")
         self.assertEqual(v["a"], [pid("Flavio Cobolli")])
