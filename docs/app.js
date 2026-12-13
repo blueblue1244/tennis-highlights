@@ -1,5 +1,6 @@
 'use strict';
-/* Tennis Highlights — static front-end. Data: data/meta.json + data/videos.json (built by scripts/sync.py). */
+/* Tennis Highlights — static front-end. Data, built by scripts/sync.py: data/meta.json, data/latest.json
+   (the newest videos, shown first) and data/videos.json (everything). */
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -8,15 +9,13 @@ const fold = (s) => String(s || '')
   .replace(/[łŁ]/g, 'l').toLowerCase();
 const squash = (s) => fold(s).replace(/[\s.\-'’_]/g, '');
 
-const ROUND_LABEL = { F: 'Final', SF: 'SF', QF: 'QF', R16: 'R16', R32: 'R32', R64: 'R64', R128: 'R128',
-  '4R': 'R4', '3R': 'R3', '2R': 'R2', '1R': 'R1', RR: 'RR', Q: 'Q', BR: 'Bronze' };
-const ROUND_TITLE = { F: 'Final 결승', SF: 'Semifinal 준결승', QF: 'Quarterfinal 8강', R16: 'Round of 16', R32: 'Round of 32',
-  R64: 'Round of 64', R128: 'Round of 128', RR: 'Round Robin 조별리그', Q: 'Qualifying 예선', BR: 'Bronze medal match' };
+const ROUND_LABEL = { F: '결승', SF: '준결승', QF: '8강', R16: '16강', R32: '32강', R64: '64강', R128: '128강',
+  '4R': '4회전', '3R': '3회전', '2R': '2회전', '1R': '1회전', RR: '조별리그', Q: '예선', BR: '동메달전' };
 const ROUND_ORDER = { F: 0, BR: 0.5, SF: 1, QF: 2, R16: 3, '4R': 3, R32: 4, '3R': 4, R64: 5, '2R': 5, R128: 6, '1R': 6, RR: 7, Q: 9 };
 const GROUPS = [
-  ['GS', 'Grand Slam'], ['ATP1000', 'ATP Masters 1000'], ['WTA1000', 'WTA 1000'], ['ATP500', 'ATP 500'], ['WTA500', 'WTA 500'],
-  ['FINALS', 'Finals'], ['TEAM', 'Team Events & Olympics'], ['ATP250', 'ATP 250'], ['WTA250', 'WTA 250'],
-  ['CH', 'Challenger · ITF'], ['EXH', 'Exhibitions'], ['OTHER', '기타 · 대회 미분류'],
+  ['GS', '그랜드슬램'], ['ATP1000', 'ATP 마스터스 1000'], ['WTA1000', 'WTA 1000'], ['ATP500', 'ATP 500'], ['WTA500', 'WTA 500'],
+  ['FINALS', '파이널스'], ['TEAM', '단체전 · 올림픽'], ['ATP250', 'ATP 250'], ['WTA250', 'WTA 250'],
+  ['CH', '챌린저 · ITF'], ['EXH', '이벤트 경기'], ['OTHER', '대회 미분류'],
 ];
 const GROUP_LABEL = Object.fromEntries(GROUPS);
 const TIER_WORDS = {
@@ -24,34 +23,77 @@ const TIER_WORDS = {
   FINALS: 'finals 파이널스', TEAM: 'team 팀 단체전', EXH: 'exhibition 이벤트 시범', CH: 'challenger 챌린저', ITF: 'itf',
 };
 const KO_CH = ['tvn', 'ena'];
+// channels that show one tour only: their singles videos need no ATP/WTA tag
+const CH_TOUR = { tennistv: 'atp', wta: 'wta' };
+const SURFACE_KO = { hard: '하드 코트', clay: '클레이 코트', grass: '잔디 코트' };
 const PAGE = 48;
+const AUTO_PAGES = 4; // pages added by scrolling; after that 더 보기 waits for a tap, so the footer can be reached
 const VIEWS = ['latest', 'tournaments', 'players', 'popular'];
 // 인기순: videos uploaded within the period, most viewed first ([key, label, days])
 const PERIODS = [['1w', '최근 1주', 7], ['1m', '최근 1개월', 30], ['1y', '최근 1년', 365], ['all', '전체', 0]];
+const DEFAULT_PERIOD = '1w';
+const STALE_HOURS = 14; // updates run twice a day; older than this and the chip says the update is late
+const SEEN_DWELL_MS = 15000; // a visit this long counts as having seen the new videos
 
 const UA = navigator.userAgent;
 const IS_ANDROID = /Android/i.test(UA);
 const IS_IOS = /iPhone|iPad|iPod/i.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const IS_MOBILE = IS_ANDROID || IS_IOS;
+const PHONE_MQ = matchMedia('(max-width: 600px)');
 
 const S = {
-  meta: null, data: null, error: null,
-  view: 'latest', tn: null, sel: [], tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', year: 'all', ev: 'all', period: 'all',
+  meta: null, data: null, error: null, partial: false, fullError: false, stale: false,
+  view: 'latest', tn: null, sel: [], tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', full: false,
+  year: '', ev: 'all', period: DEFAULT_PERIOD, v: null,
   limit: PAGE, showAll: { atp: false, wta: false, etc: false }, playing: null,
-  oppOpen: null, // id of the single selected player whose opponent picker is expanded
+  oppClosed: null, // id of the single selected player whose opponent picker the visitor folded
+  findOpen: false,
 };
 let P = {}, T = {}, CH = {}, VIDEOS = [], BY_ID = new Map(), TOP5 = new Map();
+// catch-up: videos collected since the visitor's last visit (on a first visit: in the last 24 hours)
+let NEW = new Set(), NEW_N = 0, SEEN_FROM = null, VISIBLE_SINCE = Date.now();
 
-/* ------------------------------------------------------------ formatting */
+/* ------------------------------------------------------------ formatting (all times in KST) */
 const kstParts = (iso, opts) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', ...opts }).formatToParts(new Date(iso))
   .reduce((o, p) => (o[p.type] = p.value, o), {});
+const nowIso = () => new Date().toISOString();
+function kstDay(iso) {
+  const p = kstParts(iso, { year: 'numeric', month: '2-digit', day: '2-digit' });
+  return `${p.year}-${p.month}-${p.day}`;
+}
+// whole days from a YYYY-MM-DD (KST) day to today
+const dayDiff = (key) => Math.round((Date.parse(kstDay(nowIso())) - Date.parse(key)) / 864e5);
 function fmtDate(iso) {
   const p = kstParts(iso, { year: 'numeric', month: '2-digit', day: '2-digit' });
   return `${p.year}.${p.month}.${p.day}`;
 }
+const FULL_OPTS = { year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
 function fmtDateTime(iso) {
-  const p = kstParts(iso, { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const p = kstParts(iso, FULL_OPTS);
   return `${p.month}월 ${p.day}일(${p.weekday}) ${p.hour}:${p.minute}`;
+}
+function fmtFull(iso) {
+  const p = kstParts(iso, FULL_OPTS);
+  return `${p.year}년 ${p.month}월 ${p.day}일(${p.weekday}) ${p.hour}:${p.minute}`;
+}
+// 오늘 08:40 · 어제 23:10 · 12월 9일(화) · 3월 27일 · 2025.03.27
+function fmtWhen(iso) {
+  const p = kstParts(iso, FULL_OPTS);
+  const d = dayDiff(kstDay(iso));
+  if (d <= 0) return `오늘 ${p.hour}:${p.minute}`;
+  if (d === 1) return `어제 ${p.hour}:${p.minute}`;
+  if (d < 7) return `${p.month}월 ${p.day}일(${p.weekday})`;
+  return p.year === kstDay(nowIso()).slice(0, 4) ? `${p.month}월 ${p.day}일` : fmtDate(iso);
+}
+// heading of a day in a feed: 오늘 · 12월 13일(일)
+function dayLabel(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  const wd = new Intl.DateTimeFormat('ko-KR', { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)));
+  const date = `${m}월 ${d}일(${wd})`;
+  const diff = dayDiff(key);
+  if (diff <= 0) return `오늘 · ${date}`;
+  if (diff === 1) return `어제 · ${date}`;
+  return String(y) === kstDay(nowIso()).slice(0, 4) ? date : `${y}년 ${date}`;
 }
 function fmtDur(sec) {
   if (!sec) return '';
@@ -110,6 +152,7 @@ function prepare(data) {
   CH = data.channels || {};
   VIDEOS = data.videos || [];
   BY_ID = new Map();
+  termCache.clear();
   for (const [id, p] of Object.entries(P)) {
     p.id = id;
     p._q = [p.n, p.s, ...(p.ko || [])].map(squash).join('|');
@@ -131,7 +174,7 @@ function prepare(data) {
   TOP5 = new Map();
   for (const tour of ['atp', 'wta']) for (const r of (S.meta?.top5?.[tour] || [])) if (r.id) TOP5.set(r.id, { rank: r.rank, tour });
   assignMatchGroups();
-  S.sel = S.sel.filter((id) => P[id]);
+  if (!S.partial) S.sel = S.sel.filter((id) => P[id]); // the small file has only some players
   fillLists();
 }
 
@@ -160,6 +203,30 @@ function assignMatchGroups() {
   }
 }
 
+/* ------------------------------------------------------------ catch-up */
+function initSeen() {
+  if (SEEN_FROM !== null) return;
+  try { SEEN_FROM = localStorage.getItem('seenRun') || ''; } catch (err) { SEEN_FROM = ''; }
+}
+function computeNew() {
+  NEW = new Set();
+  NEW_N = 0;
+  const m = S.meta;
+  if (!m) return;
+  const from = SEEN_FROM ? Date.parse(SEEN_FROM) : Date.parse(m.updated) - 864e5;
+  for (const u of m.updates || []) {
+    if (!(Date.parse(u.at) > from) || u.mode === 'initial') continue; // the first collection is the archive, not news
+    NEW_N += u.n || 0;
+    for (const id of u.ids || []) NEW.add(id);
+  }
+}
+const newCount = () => (VIDEOS.length ? [...NEW].filter((id) => BY_ID.has(id)).length : NEW_N);
+// remember the update the visitor has now seen (only after a real look, not a bounce)
+function markSeen() {
+  if (!S.meta || Date.now() - VISIBLE_SINCE < SEEN_DWELL_MS) return;
+  try { localStorage.setItem('seenRun', S.meta.updated); } catch (err) { /* private mode */ }
+}
+
 /* ------------------------------------------------------------ filtering */
 const termCache = new Map();
 function playersMatching(term) {
@@ -178,7 +245,7 @@ function parsePlayerQuery(q) {
     const words = terms[0].split(/\s+/);
     if (words.every((w) => playersMatching(w)?.size)) terms = words;
   }
-  return terms.slice(0, 2).map((t) => ({ ids: playersMatching(t) || new Set(), q: squash(t) }));
+  return terms.slice(0, 2).map((t) => ({ ids: playersMatching(t) || new Set(), q: squash(t), raw: t }));
 }
 function parseTournamentQuery(q) {
   q = q.trim();
@@ -208,15 +275,50 @@ function makeFilter({ ignorePlayerQuery = false } = {}) {
     if (S.kind === 'S' && !(v.k === 'm' && v.ev === 'S')) return false;
     if (S.kind === 'D' && !(v.k === 'm' && (v.ev === 'D' || v.ev === 'X'))) return false;
     if (S.kind === 'top' && v.k !== 't') return false;
-    if (S.kind === 'full' && !v.full) return false;
+    if (S.full && !v.full) return false;
     if (S.ch === 'ko' ? !KO_CH.includes(v.ch) : (S.ch !== 'all' && v.ch !== S.ch)) return false;
     if (tq) {
       if (tq.year && v.yr !== tq.year) return false;
       if (tq.text && !(v.tn && T[v.tn] && T[v.tn]._q.includes(tq.text))) return false;
     }
-    if (pq && !matchPlayers(v, pq)) return false;
+    if (pq) {
+      // a head-to-head is match videos only, the same as two players picked in 선수별
+      if (pq.length === 2 && v.k !== 'm') return false;
+      if (!matchPlayers(v, pq)) return false;
+    }
     return true;
   };
+}
+const activeCount = () => [S.tq, S.pq, S.tour !== 'all', S.kind !== 'all', S.ch !== 'all', S.full].filter(Boolean).length;
+const isFiltered = () => activeCount() > 0;
+
+// edit distance, for 'did you mean' on a misspelt player name
+function lev(a, b) {
+  if (a === b) return 0;
+  if (!a.length || !b.length) return a.length || b.length;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function nearestName(raw) {
+  const q = squash(raw);
+  if (q.length < 2) return null;
+  let best = null, bd = Infinity;
+  for (const p of Object.values(P)) {
+    if (!p._cnt) continue;
+    // full name, surname, Korean names (short names look like "J. Sinner", so the surname is taken from the full name)
+    for (const name of [p.n, p.n.split(' ').pop(), ...(p.ko || [])]) {
+      const k = squash(name);
+      if (Math.abs(k.length - q.length) > 2) continue;
+      const d = lev(q, k);
+      if (d < bd || (d === bd && best && p._cnt > best.p._cnt)) [bd, best] = [d, { p, name: p.n }];
+    }
+  }
+  return best && bd <= Math.max(1, Math.floor(q.length / 3)) ? best : null;
 }
 
 /* ------------------------------------------------------------ routing */
@@ -229,12 +331,14 @@ function buildHash() {
   if (S.pq) q.set('p', S.pq);
   if (S.tour !== 'all') q.set('tour', S.tour);
   if (S.kind !== 'all') q.set('kind', S.kind);
+  if (S.full) q.set('full', '1');
   if (S.ch !== 'all') q.set('ch', S.ch);
-  if (S.view === 'popular' && S.period !== 'all') q.set('pd', S.period);
+  if (S.view === 'popular' && S.period !== DEFAULT_PERIOD) q.set('pd', S.period);
   if (S.view === 'tournaments' && S.tn) {
-    if (S.year !== 'all') q.set('y', S.year);
+    if (S.year) q.set('y', S.year);
     if (S.ev !== 'all') q.set('ev', S.ev);
   }
+  if (S.v) q.set('v', S.v);
   const qs = q.toString();
   return '#' + path + (qs ? '?' + qs : '');
 }
@@ -251,13 +355,16 @@ function parseHash() {
   S.pq = q.get('p') || '';
   S.tour = q.get('tour') || 'all';
   S.kind = q.get('kind') || 'all';
+  S.full = q.get('full') === '1';
+  if (S.kind === 'full') [S.kind, S.full] = ['all', true]; // links made before 풀매치 became its own switch
   S.ch = q.get('ch') || 'all';
-  S.year = q.get('y') || 'all';
+  S.year = q.get('y') || '';
   S.ev = q.get('ev') || 'all';
-  S.period = PERIODS.some(([k]) => k === q.get('pd')) ? q.get('pd') : 'all';
+  S.period = PERIODS.some(([k]) => k === q.get('pd')) ? q.get('pd') : DEFAULT_PERIOD;
+  S.v = q.get('v') || null;
 }
 function nav(patch, { push = true, scroll = false } = {}) {
-  if ('sel' in patch) S.oppOpen = null; // a new selection starts with the opponent picker folded
+  if ('sel' in patch) S.oppClosed = null; // a new selection starts with the opponent picker open
   Object.assign(S, patch);
   S.limit = PAGE;
   const h = buildHash();
@@ -269,17 +376,29 @@ function nav(patch, { push = true, scroll = false } = {}) {
   }
   if (scroll) window.scrollTo({ top: 0 });
 }
+// the desktop header stays on screen; anything scrolled to must clear it
+const headerOffset = () => {
+  const bar = $('.topbar');
+  return getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0;
+};
+function scrollToEl(el, { block = 'start' } = {}) {
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const off = headerOffset() + 8;
+  if (block === 'center') window.scrollTo({ top: scrollY + r.top - Math.max(off, (innerHeight - r.height) / 2) });
+  else if (r.top < off || r.top > innerHeight * 0.6) window.scrollTo({ top: scrollY + r.top - off });
+}
 
 /* ------------------------------------------------------------ cards */
 function nameHtml(pid) {
   const p = P[pid];
   if (!p) return '';
   const top = isTop5(pid);
-  return `<span class="who">${top ? `<b class="rk" title="${top.tour.toUpperCase()} 랭킹 ${top.rank}위">#${top.rank}</b>` : ''}${esc(p.s)}</span>`;
+  return `<span class="who">${top ? `<b class="rk" title="${top.tour.toUpperCase()} 단식 랭킹 ${top.rank}위">${top.rank}위</b>` : ''}${esc(p.s)}</span>`;
 }
 function sideHtml(ids, raw, sep = '/') {
   const parts = (ids || []).map(nameHtml);
-  if (raw) for (const r of raw.split('/')) parts.push(`<span class="who raw" title="선수 사전에 없는 이름">${esc(r)}</span>`);
+  if (raw) for (const r of raw.split('/')) parts.push(`<span class="who raw">${esc(r)}</span>`);
   return parts.join(`<span class="pair-sep">${sep}</span>`);
 }
 function playersLine(v) {
@@ -287,7 +406,7 @@ function playersLine(v) {
     const who = (v.a || []).map(nameHtml).join(' ');
     return `<span class="tp">Top Plays</span>${who}`;
   }
-  if (v.mu) return `<span class="tp">Multi</span>${sideHtml(v.a, null, '·')}`;
+  if (v.mu) return `<span class="tp">여러 경기</span>${sideHtml(v.a, null, '·')}`;
   const left = sideHtml(v.a, v.xa), right = sideHtml(v.b, v.xb);
   if (left && right) return `${left}<span class="vs">vs</span>${right}`;
   if (left || right) return left || right;
@@ -296,10 +415,20 @@ function playersLine(v) {
 function sideText(ids, raw) {
   return [...(ids || []).map((x) => P[x]?.s).filter(Boolean), ...(raw ? raw.split('/') : [])].join('/');
 }
+// Wimbledon 2026 결승 · Sinner vs Alcaraz
+function matchLabel(v) {
+  const t = v.tn && T[v.tn];
+  const where = [t ? `${t.n} ${v.yr}` : '', v.rd ? ROUND_LABEL[v.rd] || v.rd : ''].filter(Boolean).join(' ');
+  const l = sideText(v.a, v.xa), r = sideText(v.b, v.xb);
+  const who = v.k === 't' ? 'Top Plays' : v.mu ? (v.a || []).map((x) => P[x]?.s).filter(Boolean).join(', ') : (l && r ? `${l} vs ${r}` : l || r);
+  return [where, who].filter(Boolean).join(' · ');
+}
 function evTag(v) {
   if (v.k === 't') return '';
-  if (v.ev === 'X') return 'Mixed';
-  if (v.ev === 'D') return v.tour === 'wta' ? 'WTA Doubles' : v.tour === 'atp' ? 'ATP Doubles' : 'Doubles';
+  const sameAsChannel = CH_TOUR[v.ch] && CH_TOUR[v.ch] === v.tour;
+  if (v.ev === 'X') return '혼합복식';
+  if (v.ev === 'D') return sameAsChannel || !['atp', 'wta'].includes(v.tour) ? '복식' : `${v.tour.toUpperCase()} 복식`;
+  if (sameAsChannel) return '';
   return v.tour === 'atp' ? 'ATP' : v.tour === 'wta' ? 'WTA' : '';
 }
 const webUrl = (id) => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
@@ -311,39 +440,50 @@ function appUrl(id) {
 const YT_ICON = '<svg viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#ff0033"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg>';
 const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l14-8z"/></svg>';
 const EYE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.2"/></svg>';
+const SHARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.7l7.4-4.3M8.3 13.3l7.4 4.3"/></svg>';
+const STOP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
 // group: number of videos of the same match, for the card that stands for them
 function card(v, { cls = '', attrs = '', group = 0 } = {}) {
   const t = v.tn && T[v.tn];
-  const tn = t ? `${t.n} ${v.yr}` : (v.k === 't' ? `Top Plays ${v.yr || ''}` : (CH[v.ch] || ''));
+  const tn = t ? `${t.n} ${v.yr}` : (v.k === 't' ? `Top Plays ${v.yr || ''}`.trim() : `대회 미분류${v.yr ? ` ${v.yr}` : ''}`);
   const rd = v.rd ? ROUND_LABEL[v.rd] || v.rd : '';
-  const tags = [`<span class="tag ch">${esc(CH[v.ch] || v.ch)}</span>`];
+  const sf = surfaceOf(v);
+  const tags = [];
+  if (NEW.has(v.id)) tags.push('<span class="tag new">새 영상</span>');
+  tags.push(`<span class="tag ch">${esc(CH[v.ch] || v.ch)}</span>`);
   const ev = evTag(v);
   if (ev) tags.push(`<span class="tag">${esc(ev)}</span>`);
   if (v.full) tags.push('<span class="tag full">풀매치</span>');
-  if (v.k === 't') tags.push('<span class="tag top">Top Plays</span>');
   const id = esc(v.id);
+  // phones hand the video to the YouTube app; computers open YouTube in a new tab
+  const out = IS_MOBILE ? '' : ' target="_blank" rel="noopener"';
   const appLabel = IS_MOBILE ? 'YouTube 앱으로 보기' : 'YouTube에서 보기';
-  return `<article class="card s-${surfaceOf(v)}${cls}" data-id="${id}"${attrs}>
-  <div class="rb"><span class="tn" title="${esc(tn)}">${esc(tn)}</span>${rd ? `<span class="rd" title="${esc(ROUND_TITLE[v.rd] || rd)}">${esc(rd)}</span>` : ''}<time datetime="${esc(v.at)}">${fmtDate(v.at)}</time></div>
-  <div class="pl">${playersLine(v)}</div>
+  return `<article class="card s-${sf}${cls}" data-id="${id}"${attrs}>
+  <div class="rb"><span class="tn">${esc(tn)}</span>${rd ? `<span class="rd">${esc(rd)}</span>` : ''}${SURFACE_KO[sf] ? `<span class="sr-only">${SURFACE_KO[sf]}</span>` : ''}<time datetime="${esc(v.at)}" title="${esc(fmtFull(v.at))} 업로드">${esc(fmtWhen(v.at))}</time></div>
+  <h3 class="pl">${playersLine(v)}</h3>
   <div class="media">
-    <a class="thumb" href="${webUrl(v.id)}" target="_blank" rel="noopener" aria-label="유튜브에서 열기: ${esc(v.t)}"><img loading="lazy" decoding="async" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""></a>
+    <a class="thumb" href="${esc(appUrl(v.id))}" data-app="${id}"${out} aria-label="영상 보기: ${esc(matchLabel(v) || v.t)}"><img loading="lazy" decoding="async" width="480" height="360" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""></a>
     <div class="tags">${tags.join('')}</div>
-    ${v.vw != null || v.dur ? `<div class="stats">${v.vw != null ? `<span class="vw" title="조회수 ${fmtViews(v.vw)}">${EYE_ICON}${fmtViews(v.vw)}</span>` : ''}${v.dur ? `<span class="dur">${fmtDur(v.dur)}</span>` : ''}</div>` : ''}
+    ${v.vw != null || v.dur ? `<div class="stats">${v.vw != null ? `<span class="vw"><span class="sr-only">조회수 </span>${EYE_ICON}${fmtViews(v.vw)}</span>` : ''}${v.dur ? `<span class="dur"><span class="sr-only">길이 </span>${fmtDur(v.dur)}</span>` : ''}</div>` : ''}
     ${group ? `<span class="mg-count" aria-hidden="true">${STACK_ICON}${group}</span>` : ''}
-    <button class="play" type="button" data-play="${id}" aria-label="이 페이지에서 재생">${PLAY_ICON}</button>
+    <span class="play" aria-hidden="true">${PLAY_ICON}</span>
   </div>
-  <h3><a href="${webUrl(v.id)}" target="_blank" rel="noopener">${esc(v.t)}</a></h3>
-  <a class="app-btn" href="${esc(appUrl(v.id))}" data-app="${id}"${IS_MOBILE ? '' : ' target="_blank" rel="noopener"'}>${YT_ICON}<span>${appLabel}</span></a>
+  <div class="foot">
+    <a class="yt" href="${webUrl(v.id)}" target="_blank" rel="noopener" tabindex="-1">${esc(v.t)}</a>
+    <span class="acts">
+      <button type="button" class="act stop" data-stop>${STOP_ICON}<span>닫기</span></button>
+      <button type="button" class="act" data-sharev="${id}" aria-label="이 영상 공유" title="이 영상 공유">${SHARE_ICON}</button>
+      <a class="act ytb" href="${esc(appUrl(v.id))}" data-app="${id}"${out} aria-label="${appLabel}" title="${appLabel}">${YT_ICON}</a>
+    </span>
+  </div>
   ${group ? `<button type="button" class="mg-open" data-mgopen aria-expanded="false">같은 경기 영상 ${group}개${chevron('M6 9.5l6 6 6-6')}</button>` : ''}
 </article>`;
 }
 
 /* ------------------------------------------------------------ same-match groups
    Phones: the videos of one match sit side by side in a carousel (arrows + dots).
-   Wider screens: one card stands for the match; it folds out a full-width row with every video below its row. */
-const PHONE_MQ = matchMedia('(max-width: 600px)');
+   Wider screens: one card stands for the match; 같은 경기 영상 N개 folds out a full-width row with every video. */
 const STACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="13" height="12" rx="2"/><path d="M7 4.5h11.5a2 2 0 0 1 2 2V16"/></svg>';
 const chevron = (d) => `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 // the plain highlight leads, then extended, condensed, the full match, and anything else
@@ -356,7 +496,7 @@ function versionRank(v) {
   return /\bhighlights?\b/.test(t) ? 0 : 5;
 }
 // byViews (인기순): the most viewed video of a match leads it, and matches go by that count
-// byDate (최신): the newest video of a match leads it
+// byDate (최신, 선수별): the newest video of a match leads it, so the date on the card is where the match sits
 function groupItems(list, { byViews = false, byDate = false } = {}) {
   const items = [], at = new Map();
   for (const v of list) {
@@ -394,15 +534,17 @@ function matchGroup(vs) {
 </div>`;
 }
 const gridItem = (vs) => (vs.length > 1 ? matchGroup(vs) : card(vs[0]));
+const matchOf = (v) => (v._g ? VIDEOS.filter((x) => x._g === v._g) : [v]);
 
-// phone carousel
+// phone carousel: the card in front lines up with the single cards; the next one peeks in at the right
 const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
 function mgGo(group, i, behavior = 'smooth') {
   const track = group.querySelector('.mg-track');
   const s = track.children[Math.max(0, Math.min(track.children.length - 1, i))];
-  track.scrollTo({ left: s.offsetLeft - (track.clientWidth - s.offsetWidth) / 2, behavior });
+  const pad = parseFloat(getComputedStyle(track).scrollPaddingLeft) || 0;
+  track.scrollTo({ left: s.offsetLeft - pad, behavior });
 }
-// after the screen changed size (rotation, leaving fullscreen) keep the same card in the middle
+// after the screen changed size (rotation, leaving fullscreen) keep the same card in front
 function mgRecenter() {
   if (isFullscreen() || !PHONE_MQ.matches) return;
   for (const g of document.querySelectorAll('#view .mgroup')) {
@@ -424,12 +566,15 @@ function mgSync(group) {
   }
   group.dataset.w = track.clientWidth;
   const slides = [...track.children];
-  const mid = track.scrollLeft + track.clientWidth / 2;
+  const pad = parseFloat(getComputedStyle(track).scrollPaddingLeft) || 0;
+  const edge = track.scrollLeft + pad;
   let at = 0, best = Infinity;
   slides.forEach((s, i) => {
-    const d = Math.abs(s.offsetLeft + s.offsetWidth / 2 - mid);
+    const d = Math.abs(s.offsetLeft - edge);
     if (d < best) [best, at] = [d, i];
   });
+  // the last card can't reach the left edge: at the end of the track it is the one in front
+  if (track.scrollLeft + track.clientWidth >= track.scrollWidth - 2) at = slides.length - 1;
   if (Number(group.dataset.i || 0) === at) return;
   group.dataset.i = at;
   slides.forEach((s, i) => s.classList.toggle('is-active', i === at));
@@ -446,11 +591,6 @@ function mgSync(group) {
 
 // wider screens: the fold-out row
 let DRAWER = null;
-function matchLabel(v) {
-  const t = v.tn && T[v.tn];
-  const where = [t ? `${t.n} ${v.yr}` : '', v.rd ? ROUND_LABEL[v.rd] || v.rd : ''].filter(Boolean).join(' · ');
-  return [where, `${sideText(v.a, v.xa)} vs ${sideText(v.b, v.xb)}`].filter(Boolean).join(' · ');
-}
 function closeDrawer() {
   if (!DRAWER) return;
   const { el, group } = DRAWER;
@@ -501,40 +641,106 @@ function toggleDrawer(group) {
   if (r.bottom > innerHeight) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
+/* ------------------------------------------------------------ grids, sections, paging */
+// sec(vs) -> { key, label }: a heading goes in whenever the key changes (days, rounds, years)
 let PAGED = null;
+function renderItems(items, st) {
+  let html = '';
+  for (const vs of items) {
+    if (st.sec) {
+      const s = st.sec(vs);
+      if (s && s.key !== st.last) {
+        html += `<h3 class="sec-h">${esc(s.label)}</h3>`;
+        st.last = s.key;
+      }
+    }
+    html += gridItem(vs);
+  }
+  return html;
+}
 const moreLabel = (left) => `더 보기 (${num(left)}개 남음)`;
-function grid(list, { paged = true, byViews = false, byDate = false } = {}) {
-  const items = groupItems(list, { byViews, byDate });
-  if (paged) PAGED = items;
+function grid(list, { paged = true, byViews = false, byDate = false, sec = null, auto = true, items = null, cls = '' } = {}) {
+  items = items || groupItems(list, { byViews, byDate });
+  const st = { items, sec, last: null, auto };
+  if (paged) PAGED = st;
   const shown = paged ? items.slice(0, S.limit) : items;
+  const body = renderItems(shown, st);
   const more = paged && items.length > shown.length
     ? `<button class="more" type="button" data-more>${moreLabel(videoCount(items.slice(shown.length)))}</button>` : '';
-  return `<div class="grid"${paged ? ' data-paged' : ''}>${shown.map(gridItem).join('')}</div>${more}`;
+  return `<div class="grid${cls}"${paged ? ' data-paged' : ''}>${body}</div>${more}`;
 }
-const emptyState = (title, sub = '') => `<p class="state"><b>${esc(title)}</b>${esc(sub)}</p>`;
+const daySec = (vs) => {
+  const k = kstDay(vs[0].at);
+  return { key: k, label: dayLabel(k) };
+};
+const yearSec = (vs) => {
+  const y = kstDay(vs[0].at).slice(0, 4);
+  return { key: y, label: `${y}년` };
+};
+const emptyState = (title, sub = '', acts = '') =>
+  `<div class="state"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${acts ? `<div class="state-acts">${acts}</div>` : ''}</div>`;
+const errorState = () => emptyState('데이터를 불러오지 못했어요.', '인터넷 연결을 확인하고 다시 시도해 주세요.',
+  '<button type="button" class="primary-btn" data-retry>다시 시도</button>');
+// what to say when a search finds nothing: name the cause, and offer the way out
+function emptyForSearch(title = '조건에 맞는 영상이 없어요.', sub = '검색어나 필터를 바꿔 보세요.') {
+  const pq = parsePlayerQuery(S.pq);
+  const bad = (pq || []).find((t) => !t.ids.size);
+  if (bad) {
+    const hit = nearestName(bad.raw);
+    const acts = (hit ? `<button type="button" class="primary-btn" data-pq="${esc(S.pq.replace(bad.raw, hit.name))}">‘${esc(hit.name)}’로 찾기</button>` : '') +
+      '<button type="button" class="ghost-btn" data-clearq>검색어 지우기</button>';
+    return emptyState(`‘${bad.raw}’ 선수를 찾지 못했어요.`, hit ? '혹시 이 선수인가요?' : '이름을 다르게 적어 보세요. 영어 이름도 돼요.', acts);
+  }
+  if (isFiltered()) return emptyState(title, sub, '<button type="button" class="ghost-btn" data-reset>검색 · 필터 초기화</button>');
+  return emptyState(title);
+}
+const VIEW_TITLE = { latest: '최신 하이라이트', tournaments: '대회별', players: '선수별', popular: '인기 하이라이트' };
+const skeleton = (title) => `<div class="result-head"><h2>${esc(title)}</h2><span class="cnt">영상을 불러오는 중…</span></div>
+  <div class="grid skel" aria-hidden="true">${'<div class="sk"></div>'.repeat(6)}</div>`;
 
 /* ------------------------------------------------------------ views */
 function renderLatest() {
   const list = VIDEOS.filter(makeFilter());
-  const filtered = S.tq || S.pq || S.tour !== 'all' || S.kind !== 'all' || S.ch !== 'all';
-  const pq = parsePlayerQuery(S.pq);
-  let title = filtered ? '검색 결과' : '최신 하이라이트';
-  if (pq && pq.length === 2) title = '맞대결';
-  return `<div class="result-head"><h2>${title}</h2><span class="cnt">영상 ${num(list.length)}개</span></div>` +
-    (list.length ? grid(list, { byDate: true }) : emptyState('조건에 맞는 영상이 없습니다.', ' 검색어나 필터를 바꿔 보세요.'));
+  if (isFiltered()) {
+    const pq = parsePlayerQuery(S.pq);
+    const title = pq && pq.length === 2 ? '맞대결' : '검색 결과';
+    return `<div class="result-head"><h2>${title}</h2><span class="cnt">영상 ${num(list.length)}개</span></div>` +
+      (list.length ? grid(list, { byDate: true, sec: daySec }) : emptyForSearch());
+  }
+  // catch-up: what came in since the last visit leads, then a line, then the rest by day
+  const items = groupItems(list, { byDate: true });
+  const isNew = (vs) => vs.some((v) => NEW.has(v.id));
+  const fresh = items.filter(isNew);
+  const m = S.meta;
+  const when = m ? `${fmtWhen(m.updated)} 업데이트` : '';
+  if (fresh.length && fresh.length <= PAGE) {
+    const n = fresh.reduce((c, vs) => c + vs.filter((v) => NEW.has(v.id)).length, 0);
+    const since = SEEN_FROM ? '지난번에 보신 뒤 들어온 영상' : '최근 24시간 동안 들어온 영상';
+    return `<div class="result-head catch"><h2>새 영상 ${num(n)}개</h2><span class="cnt">${since} · ${esc(when)}</span></div>` +
+      `<div class="grid">${fresh.map(gridItem).join('')}</div>` +
+      '<div class="seen-line" role="separator"><span>여기까지 새 영상이에요</span></div>' +
+      '<div class="result-head"><h2>지난 영상</h2></div>' +
+      grid(null, { items: items.filter((vs) => !isNew(vs)), sec: daySec });
+  }
+  const sub = fresh.length ? `새 영상 ${num(newCount())}개 · ${when}` : `새 영상 없음 · ${when}`;
+  return `<div class="result-head"><h2>최신 하이라이트</h2><span class="cnt">${esc(sub)}</span></div>` +
+    (items.length ? grid(null, { items, sec: daySec }) : emptyState('아직 영상이 없어요.'));
 }
 
 function renderPopular() {
-  const [key, , days] = PERIODS.find(([k]) => k === S.period) || PERIODS[PERIODS.length - 1];
+  const [key, label, days] = PERIODS.find(([k]) => k === S.period) || PERIODS[0];
   const from = days ? new Date(Date.now() - days * 864e5).toISOString().slice(0, 19) + 'Z' : '';
   const list = VIDEOS.filter(makeFilter()).filter((v) => !from || v.at >= from);
   const chips = `<div class="detail-filters chips" role="group" aria-label="올라온 기간">${PERIODS.map(([k, l]) =>
     `<button type="button" class="chip${k === key ? ' on' : ''}" data-period="${k}" aria-pressed="${k === key}">${l}</button>`).join('')}</div>`;
   const note = VIDEOS.some((v) => v.vw != null) ? ''
-    : '<p class="pop-note">조회수는 다음 자동 업데이트부터 모입니다. 그 전까지는 최신순으로 보입니다.</p>';
-  return `<div class="result-head"><h2>인기 하이라이트</h2><span class="cnt">영상 ${num(list.length)}개 · 조회수 순</span></div>` +
-    chips + note +
-    (list.length ? grid(list, { byViews: true }) : emptyState('이 기간에 올라온 영상이 없습니다.', ' 기간이나 필터를 바꿔 보세요.'));
+    : '<p class="pop-note">조회수는 다음 자동 업데이트부터 모여요. 그 전까지는 최신순으로 보여요.</p>';
+  let empty;
+  if (isFiltered()) empty = emptyForSearch();
+  else empty = emptyState(`${label} 동안 올라온 영상이 없어요.`, '기간을 늘려 보세요.',
+    key !== 'all' ? '<button type="button" class="ghost-btn" data-period="all">전체 기간 보기</button>' : '');
+  return `<div class="result-head"><h2>인기 하이라이트</h2><span class="cnt">${esc(label)} · 영상 ${num(list.length)}개 · 조회수 순</span></div>` +
+    chips + note + (list.length ? grid(list, { byViews: true }) : empty);
 }
 
 function renderTournamentTiles() {
@@ -549,20 +755,21 @@ function renderTournamentTiles() {
       if (v.yr) t.years.add(v.yr);
     }
   }
-  if (!tiles.size) return emptyState('조건에 맞는 대회가 없습니다.');
+  if (!tiles.size) return emptyForSearch('조건에 맞는 대회가 없어요.');
   let html = '';
   for (const [gid, label] of GROUPS) {
     const items = [...tiles.values()].filter((t) => t.group === gid).map((t) => ({ ...t, info: tileInfo(t.id) })).filter((t) => t.info);
     if (!items.length) continue;
     items.sort((a, b) => (T[a.info.tn]?.o ?? 999) - (T[b.info.tn]?.o ?? 999));
     const total = items.reduce((s, t) => s + t.n, 0);
-    html += `<h2 class="group-h">${esc(label)} <span class="n">${num(total)}</span></h2><div class="tiles">`;
+    html += `<h2 class="group-h">${esc(label)} <span class="n">영상 ${num(total)}개</span></h2><div class="tiles">`;
     for (const t of items) {
       const ys = [...t.years].sort();
       const yr = ys.length ? (ys[0] === ys[ys.length - 1] ? ys[0] : `${ys[0]}–${ys[ys.length - 1]}`) : '';
+      const sf = { hard: '하드', clay: '클레이', grass: '잔디' }[t.info.sf] || '';
       html += `<button type="button" class="tile s-${esc(t.info.sf)}" data-tile="${esc(t.id)}">
-        <span class="nm">${esc(t.info.name)}</span><span class="sub">${esc(yr)}${t.info.sf && t.info.sf !== 'none' ? ' · ' + ({ hard: '하드', clay: '클레이', grass: '잔디' }[t.info.sf] || '') : ''}</span>
-        <span class="cnt">${num(t.n)}</span></button>`;
+        <span class="nm">${esc(t.info.name)}</span><span class="sub">${sf ? `<i class="sf-dot" aria-hidden="true"></i>${sf} · ` : ''}${esc(yr)}</span>
+        <span class="cnt"><span class="sr-only">영상 </span>${num(t.n)}<span class="sr-only">개</span></span></button>`;
     }
     html += '</div>';
   }
@@ -570,7 +777,7 @@ function renderTournamentTiles() {
 }
 
 const EV_FILTERS = [
-  ['all', '전체'], ['MS', '남자 단식'], ['WS', '여자 단식'], ['MD', '남자 복식'], ['WD', '여자 복식'], ['XD', '혼합 복식'], ['top', 'Top Plays'],
+  ['all', '전체'], ['MS', '남자 단식'], ['WS', '여자 단식'], ['MD', '남자 복식'], ['WD', '여자 복식'], ['XD', '혼합복식'], ['top', 'Top Plays'],
 ];
 function evKey(v) {
   if (v.k === 't') return 'top';
@@ -578,36 +785,37 @@ function evKey(v) {
   const g = v.tour === 'wta' ? 'W' : v.tour === 'atp' ? 'M' : '?';
   return g + (v.ev === 'D' ? 'D' : 'S');
 }
+const roundRank = (v) => (v.k === 't' ? 50 : (ROUND_ORDER[v.rd] ?? 20));
 function renderTournamentDetail() {
   const info = tileInfo(S.tn);
-  if (!info) return emptyState('대회를 찾을 수 없습니다.');
+  if (!info) return emptyState('대회를 찾을 수 없어요.', '', '<button type="button" class="ghost-btn" data-back>대회 목록으로</button>');
   const base = VIDEOS.filter(makeFilter()).filter((v) => v._tiles.some((k) => k.id === S.tn));
-  const years = [...new Set(base.map((v) => v.yr))].sort((a, b) => b - a);
+  const years = [...new Set(base.map((v) => v.yr).filter(Boolean))].sort((a, b) => b - a);
+  // one edition at a time (the latest unless the visitor picks another): a slam is thousands of videos
+  const year = S.year === 'all' ? 'all' : (years.includes(Number(S.year)) ? Number(S.year) : (years[0] ?? 'all'));
   const evs = new Set(base.map(evKey));
-  const list = base.filter((v) => (S.year === 'all' || String(v.yr) === S.year) && (S.ev === 'all' || evKey(v) === S.ev));
-  const head = `<div class="result-head"><button class="back-btn" type="button" data-back>← 대회 목록</button>
+  const list = base.filter((v) => (year === 'all' || v.yr === year) && (S.ev === 'all' || evKey(v) === S.ev));
+  const head = `<div class="result-head"><button class="back-btn" type="button" data-back>${chevron('M15 5l-7 7 7 7')}대회 목록</button>
     <h2>${esc(info.name)}${info.tourLabel ? ' · ' + info.tourLabel : ''}</h2>
-    <span class="sf-badge s-${esc(info.sf || 'none')}">${esc(GROUP_LABEL[info.group] || '')}</span>
+    <span class="sf-badge s-${esc(info.sf || 'none')}">${esc(GROUP_LABEL[info.group] || '')}${SURFACE_KO[info.sf] ? ` · ${SURFACE_KO[info.sf]}` : ''}</span>
     <span class="cnt">영상 ${num(list.length)}개</span></div>`;
-  const yearChips = years.length > 1 ? `<div class="detail-filters chips">${['all', ...years].map((y) =>
-    `<button type="button" class="chip${String(S.year) === String(y) ? ' on' : ''}" data-year="${y}">${y === 'all' ? '전체 연도' : y}</button>`).join('')}</div>` : '';
-  const evChips = evs.size > 1 ? `<div class="detail-filters chips">${EV_FILTERS.filter(([k]) => k === 'all' || evs.has(k)).map(([k, l]) =>
-    `<button type="button" class="chip${S.ev === k ? ' on' : ''}" data-ev="${k}">${l}</button>`).join('')}</div>` : '';
-  if (!list.length) return head + yearChips + evChips + emptyState('조건에 맞는 영상이 없습니다.');
-  const byYear = new Map();
-  for (const v of list) {
-    if (!byYear.has(v.yr)) byYear.set(v.yr, []);
-    byYear.get(v.yr).push(v);
-  }
-  let body = '';
-  for (const y of [...byYear.keys()].sort((a, b) => b - a)) {
-    const vs = byYear.get(y).sort((a, b) => {
-      const ra = a.k === 't' ? 50 : (ROUND_ORDER[a.rd] ?? 20), rb = b.k === 't' ? 50 : (ROUND_ORDER[b.rd] ?? 20);
-      return ra - rb || (a.at < b.at ? 1 : -1);
-    });
-    body += `<h3 class="year-h">${y}<span class="n">${num(vs.length)}개</span></h3>${grid(vs, { paged: false })}`;
-  }
-  return head + yearChips + evChips + body;
+  const perYear = new Map();
+  for (const v of base) if (S.ev === 'all' || evKey(v) === S.ev) perYear.set(v.yr, (perYear.get(v.yr) || 0) + 1);
+  const yearSel = years.length > 1 ? `<label class="sel-field"><span class="sr-only">연도</span><select data-yearsel>${['all', ...years].map((y) =>
+    `<option value="${y}"${String(y) === String(year) ? ' selected' : ''}>${y === 'all' ? `전체 연도 (${num(base.filter((v) => S.ev === 'all' || evKey(v) === S.ev).length)})` : `${y}년 (${num(perYear.get(y) || 0)})`}</option>`).join('')}</select></label>` : '';
+  const evChips = evs.size > 1 ? EV_FILTERS.filter(([k]) => k === 'all' || evs.has(k)).map(([k, l]) =>
+    `<button type="button" class="chip${S.ev === k ? ' on' : ''}" data-ev="${k}" aria-pressed="${S.ev === k}">${l}</button>`).join('') : '';
+  const filters = yearSel || evChips ? `<div class="detail-filters chips">${yearSel}${evChips}</div>` : '';
+  if (!list.length) return head + filters + emptyForSearch();
+  const sorted = [...list].sort((a, b) => (year === 'all' ? b.yr - a.yr : 0) || roundRank(a) - roundRank(b) || (a.at < b.at ? 1 : -1));
+  const sec = year === 'all'
+    ? (vs) => ({ key: vs[0].yr, label: `${vs[0].yr}년` })
+    : (vs) => {
+      const v = vs[0];
+      const key = v.k === 't' ? 'top' : (v.rd || '?');
+      return { key, label: key === 'top' ? 'Top Plays' : key === '?' ? '라운드 정보 없음' : ROUND_LABEL[key] || key };
+    };
+  return head + filters + grid(sorted, { sec });
 }
 
 function chipList(players, tourKey) {
@@ -617,7 +825,7 @@ function chipList(players, tourKey) {
   const chips = shown.map((p) => {
     const on = S.sel.includes(p.id);
     const top = isTop5(p.id);
-    return `<button type="button" class="chip${on ? ' on' : ''}" data-player="${esc(p.id)}" title="${esc(p.n)}">${top ? `<b class="rk">#${top.rank}</b>` : ''}${esc(p.n)}<span class="n">${p._n}</span></button>`;
+    return `<button type="button" class="chip${on ? ' on' : ''}" data-player="${esc(p.id)}" aria-pressed="${on}">${top ? `<b class="rk">${top.rank}위</b>` : ''}${esc(p.n)}<span class="n"><span class="sr-only">영상 </span>${p._n}</span></button>`;
   }).join('');
   const more = players.length > limit
     ? `<button type="button" class="link-btn" data-showall="${tourKey}">${all ? '접기' : `모두 보기 (${players.length}명)`}</button>` : '';
@@ -639,26 +847,27 @@ function opponentsOf(id, base) {
   return [...cnt].map(([pid, n]) => ({ p: P[pid], n }))
     .sort((x, y) => y.n - x.n || (x.p.r || 9999) - (y.p.r || 9999) || x.p.n.localeCompare(y.p.n));
 }
-const OPP_LIMIT = 30;
+const oppLimit = () => (PHONE_MQ.matches ? 10 : 30);
 const ARROW_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>';
-const oppLabel = (open) => (open ? '맞대결 상대 목록 접기' : '맞대결 상대 고르기');
+const oppLabel = (open) => (open ? '맞대결 상대 목록 접기' : '맞대결 상대 펼치기');
 function oppPanel(id, base, open) {
   const opps = opponentsOf(id, base);
+  const lim = oppLimit();
   const chips = opps.map(({ p, n }, i) => {
     const top = isTop5(p.id);
-    return `<button type="button" class="chip${i >= OPP_LIMIT ? ' extra' : ''}" data-player="${esc(p.id)}" title="${esc(p.n)} · 맞대결 영상 ${n}개">${top ? `<b class="rk">#${top.rank}</b>` : ''}${esc(p.n)}<span class="n">${n}</span></button>`;
+    return `<button type="button" class="chip${i >= lim ? ' extra' : ''}" data-player="${esc(p.id)}">${top ? `<b class="rk">${top.rank}위</b>` : ''}${esc(p.n)}<span class="n"><span class="sr-only">맞대결 영상 </span>${n}</span></button>`;
   }).join('');
-  const more = opps.length > OPP_LIMIT
+  const more = opps.length > lim
     ? `<button type="button" class="link-btn" data-oppall data-total="${opps.length}">모두 보기 (${opps.length}명)</button>` : '';
   const body = opps.length
     ? `<div class="chips opp-list">${chips}${more}</div>`
-    : '<p class="opp-empty">지금 조건에서는 맞대결 영상이 있는 상대가 없습니다.</p>';
+    : '<p class="opp-empty">지금 조건에서는 맞대결 영상이 있는 상대가 없어요.</p>';
   return `<div id="opp-panel" class="opp-panel"${open ? '' : ' hidden'}>
     <div class="opp-head">맞대결 상대 <span>${opps.length}명</span><em>숫자는 맞대결 영상 수</em></div>${body}</div>`;
 }
 function toggleOpp(btn) {
-  const open = S.oppOpen !== S.sel[0];
-  S.oppOpen = open ? S.sel[0] : null;
+  const open = S.oppClosed === S.sel[0];
+  S.oppClosed = open ? null : S.sel[0];
   const panel = $('#opp-panel');
   if (panel) panel.hidden = !open;
   btn.classList.toggle('open', open);
@@ -680,20 +889,21 @@ function renderPlayers() {
   const pool = [...counts.entries()].map(([id, n]) => (P[id] ? Object.assign(P[id], { _n: n }) : null))
     .filter((p) => p && (!q || q.length < 2 || p._q.includes(q)));
   const sortFn = (a, b) => (a.r || 9999) - (b.r || 9999) || b._n - a._n || a.n.localeCompare(b.n);
-  const groups = [['atp', 'ATP'], ['wta', 'WTA'], ['etc', '기타']].map(([k, l]) => [k, l, pool.filter((p) => (k === 'etc' ? !['atp', 'wta'].includes(p.t) : p.t === k)).sort(sortFn)]);
+  const groups = [['atp', 'ATP · 랭킹순'], ['wta', 'WTA · 랭킹순'], ['etc', '기타']].map(([k, l]) => [k, l, pool.filter((p) => (k === 'etc' ? !['atp', 'wta'].includes(p.t) : p.t === k)).sort(sortFn)]);
 
   const selNames = S.sel.map((id) => P[id]).filter(Boolean);
   let selBar;
   if (!selNames.length) {
-    selBar = '<div class="sel-bar"><span class="hint">선수 이름을 누르면 그 선수의 경기만 모아 봅니다. 두 명을 고르면 맞대결만 보여 줍니다.</span></div>';
+    selBar = '<div class="sel-bar"><span class="hint">선수 이름을 누르면 그 선수의 경기만 모아 봐요. 두 명을 고르면 맞대결만 보여 줘요.</span></div>';
   } else {
-    const chips = selNames.map((p) => `<button type="button" class="chip on" data-player="${esc(p.id)}">${esc(p.n)}<span class="x" aria-label="선택 해제">×</span></button>`);
+    const chips = selNames.map((p) => `<button type="button" class="chip on" data-player="${esc(p.id)}" aria-label="${esc(p.n)} 선택 해제">${esc(p.n)}<span class="x" aria-hidden="true">×</span></button>`);
     const one = selNames.length === 1;
-    const open = one && S.oppOpen === selNames[0].id;
+    // one player picked: the opponents to pick from sit right here, above the results
+    const open = one && S.oppClosed !== selNames[0].id;
     const toggle = one
       ? `<button type="button" class="opp-toggle${open ? ' open' : ''}" data-opp aria-expanded="${open}" aria-controls="opp-panel" aria-label="${oppLabel(open)}" title="${oppLabel(open)}">${ARROW_SVG}</button>` : '';
-    selBar = `<div class="sel-bar">${selNames.length === 2 ? '<span class="h2h">H2H</span>' : ''}${chips.join('<span class="vs">vs</span>')}
-      <span class="sel-tail">${one ? '<span class="hint">한 명 더 고르면 맞대결만 보여 줍니다.</span>' : ''}<span class="sel-actions"><button type="button" class="link-btn" data-clearsel>선택 해제</button>${toggle}</span></span>
+    selBar = `<div class="sel-bar">${selNames.length === 2 ? '<span class="h2h">맞대결</span>' : ''}${chips.join('<span class="vs">vs</span>')}
+      <span class="sel-tail">${one ? '<span class="hint">상대를 고르면 두 선수의 맞대결만 보여 줘요.</span>' : ''}<span class="sel-actions"><button type="button" class="link-btn" data-clearsel>선택 해제</button>${toggle}</span></span>
       ${one ? oppPanel(selNames[0].id, base, open) : ''}</div>`;
   }
 
@@ -703,32 +913,34 @@ function renderPlayers() {
     const list = base.filter((v) => matchPlayers(v, sets) && (sets.length === 1 || v.k === 'm'));
     const title = selNames.length === 2 ? `${selNames[0].s} vs ${selNames[1].s}` : selNames[0].n;
     results = `<div class="result-head"><h2>${esc(title)}</h2><span class="cnt">${selNames.length === 2 ? '맞대결 ' : ''}영상 ${num(list.length)}개</span></div>` +
-      (list.length ? grid(list) : emptyState(selNames.length === 2 ? '두 선수의 맞대결 영상이 없습니다.' : '조건에 맞는 영상이 없습니다.'));
+      (list.length ? grid(list, { byDate: true, sec: yearSec, auto: false })
+        : emptyState(selNames.length === 2 ? '두 선수의 맞대결 영상이 없어요.' : '조건에 맞는 영상이 없어요.'));
   }
 
   let chipsHtml = '';
   for (const [k, l, ps] of groups) {
     if (!ps.length) continue;
-    chipsHtml += `<div class="chip-sec">${l} <span>${ps.length}</span></div>${chipList(ps, k)}`;
+    chipsHtml += `<div class="chip-sec">${l} <span>${ps.length}명</span></div>${chipList(ps, k)}`;
   }
-  if (!chipsHtml) chipsHtml = emptyState('조건에 맞는 선수가 없습니다.');
-  return selBar + results + `<div class="result-head"><h2>선수</h2><span class="cnt">이름을 눌러 선택</span></div>` + chipsHtml;
+  if (!chipsHtml) chipsHtml = emptyState(`‘${S.pq.trim()}’ 선수를 찾지 못했어요.`, '이름을 다르게 적어 보세요.', '<button type="button" class="ghost-btn" data-clearq>검색어 지우기</button>');
+  return selBar + results + '<div class="result-head"><h2>선수</h2><span class="cnt">이름을 눌러 선택 · 숫자는 영상 수</span></div>' + chipsHtml;
+}
+
+// a video sent from a card's share button: it opens on top of the page
+function focusBlock() {
+  const v = BY_ID.get(S.v);
+  if (!v) return '';
+  const vs = matchOf(v).sort((a, b) => (a.id === S.v ? -1 : b.id === S.v ? 1 : versionRank(a) - versionRank(b)));
+  return `<section class="focus" aria-label="공유받은 영상"><div class="result-head"><h2>공유받은 영상</h2>
+    <button type="button" class="back-btn" data-unfocus>닫기</button></div><div class="grid">${gridItem(vs)}</div></section>`;
 }
 
 /* ------------------------------------------------------------ chrome */
-function renderTop5() {
-  const box = $('#top5');
-  const groups = ['atp', 'wta'].map((tour) => {
-    const rows = (S.meta?.top5?.[tour] || []).filter((r) => r.id && P[r.id]);
-    if (!rows.length) return '';
-    const chips = rows.map((r) => `<button type="button" class="rank-chip${S.view === 'players' && S.sel.includes(r.id) ? ' on' : ''}" data-top="${esc(r.id)}" title="${esc(P[r.id].n)}"><span class="no">${r.rank}</span>${esc(P[r.id].s)}</button>`).join('');
-    return `<div class="grp"><span class="lbl">${tour.toUpperCase()} Top 5</span>${chips}</div>`;
-  }).join('');
-  box.innerHTML = groups;
-  box.hidden = !groups;
-}
 function renderChrome() {
-  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.view === S.view));
+  for (const b of document.querySelectorAll('.tabs button')) {
+    if (b.dataset.view === S.view) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  }
   const setVal = (sel, val) => {
     const el = $(sel);
     if (document.activeElement !== el && el.value !== val) el.value = val;
@@ -741,36 +953,69 @@ function renderChrome() {
     if (el.value !== S[key]) el.value = 'all';
     el.classList.toggle('active', S[key] !== 'all');
   }
-  $('#reset').hidden = !(S.tq || S.pq || S.tour !== 'all' || S.kind !== 'all' || S.ch !== 'all' || S.sel.length);
-  renderTop5();
+  $('#f-full').checked = S.full;
+  $('#f-full').closest('.chk').classList.toggle('active', S.full);
+  const n = activeCount();
+  $('#reset').hidden = !(n || S.sel.length);
+  const badge = $('#find-toggle .find-n');
+  badge.hidden = !n;
+  badge.textContent = n ? String(n) : '';
+  $('#find-toggle').setAttribute('aria-label', n ? `찾기 · 조건 ${n}개 적용 중` : '찾기');
+  $('#controls').classList.toggle('find-open', S.findOpen);
+  $('#find-toggle').setAttribute('aria-expanded', String(S.findOpen));
+  // in 선수별 the name field narrows the list of players instead of the videos
+  $('#q-player').placeholder = S.view === 'players' ? '선수 찾기 (예: 시너, Swiatek)' : '예: Sinner, 알카라스, Sinner vs Alcaraz';
+}
+const needsFull = () => S.view !== 'latest' || isFiltered() || !!S.v;
+let lastStatus = '';
+let AFTER_RENDER = null; // something to do once the next render is on screen (e.g. scroll to the picked player)
+function announce() {
+  // the list's own heading and count (not the shared-video block, not the buttons)
+  const h = [...document.querySelectorAll('#view .result-head')].find((x) => !x.closest('.focus'));
+  const text = h ? [...h.querySelectorAll('h2, .cnt')].map((x) => x.textContent).join(' · ').replace(/\s+/g, ' ').trim() : '';
+  clearTimeout(announce.t);
+  announce.t = setTimeout(() => {
+    if (text && text !== lastStatus) $('#sr-status').textContent = lastStatus = text;
+  }, 600);
 }
 function render() {
   stopPlaying();
   closeDrawer();
   renderChrome();
+  S.stale = false;
   const view = $('#view');
   if (S.error) {
     view.innerHTML = S.error;
     return;
   }
-  if (!S.data) return;
-  PAGED = null;
-  if (!VIDEOS.length) {
-    view.innerHTML = emptyState('아직 수집된 영상이 없습니다.', ' 첫 자동 업데이트가 끝나면 이곳에 하이라이트가 채워집니다.');
+  if (!S.data || (S.partial && needsFull())) {
+    // the 최신 tab can show from the small file; everything else waits for the full archive
+    view.innerHTML = S.fullError ? errorState() : skeleton(VIEW_TITLE[S.view]);
     return;
   }
-  if (S.view === 'tournaments') view.innerHTML = S.tn ? renderTournamentDetail() : renderTournamentTiles();
-  else if (S.view === 'players') view.innerHTML = renderPlayers();
-  else if (S.view === 'popular') view.innerHTML = renderPopular();
-  else view.innerHTML = renderLatest();
+  PAGED = null;
+  if (!VIDEOS.length) {
+    view.innerHTML = emptyState('아직 모은 영상이 없어요.', '첫 자동 업데이트가 끝나면 이곳에 하이라이트가 채워져요.');
+    return;
+  }
+  let html;
+  if (S.view === 'tournaments') html = S.tn ? renderTournamentDetail() : renderTournamentTiles();
+  else if (S.view === 'players') html = renderPlayers();
+  else if (S.view === 'popular') html = renderPopular();
+  else html = renderLatest();
+  view.innerHTML = (S.v ? focusBlock() : '') + html;
   observeMore();
+  announce();
+  const after = AFTER_RENDER;
+  AFTER_RENDER = null;
+  if (after) requestAnimationFrame(after);
 }
 
 let moreObserver = null;
 function observeMore() {
   moreObserver?.disconnect();
   const btn = $('#view [data-more]');
-  if (!btn || !('IntersectionObserver' in window)) return;
+  if (!btn || !PAGED?.auto || S.limit >= PAGE * AUTO_PAGES || !('IntersectionObserver' in window)) return;
   moreObserver = new IntersectionObserver((entries) => {
     if (entries.some((e) => e.isIntersecting)) loadMore();
   }, { rootMargin: '600px' });
@@ -779,69 +1024,125 @@ function observeMore() {
 function loadMore() {
   const g = $('#view .grid[data-paged]');
   const btn = $('#view [data-more]');
-  if (!PAGED || !g || !btn) return;
-  const next = PAGED.slice(S.limit, S.limit + PAGE);
+  if (!PAGED || !g || !btn) return false;
+  const next = PAGED.items.slice(S.limit, S.limit + PAGE);
   S.limit += PAGE;
-  g.insertAdjacentHTML('beforeend', next.map(gridItem).join(''));
+  g.insertAdjacentHTML('beforeend', renderItems(next, PAGED));
   placeDrawer();
-  if (PAGED.length > S.limit) {
-    btn.textContent = moreLabel(videoCount(PAGED.slice(S.limit)));
+  if (PAGED.items.length > S.limit) {
+    btn.textContent = moreLabel(videoCount(PAGED.items.slice(S.limit)));
+    if (S.limit >= PAGE * AUTO_PAGES) moreObserver?.disconnect();
   } else {
     moreObserver?.disconnect();
     btn.remove();
   }
+  return true;
 }
 
-/* ------------------------------------------------------------ update panel */
+/* ------------------------------------------------------------ update chip + panel */
+const isStale = () => S.meta && Date.now() - Date.parse(S.meta.updated) > STALE_HOURS * 3600e3;
 function renderUpdateChip() {
   const m = S.meta;
   const el = $('#update-text');
+  const chip = $('#update-chip');
   if (!m) {
     el.textContent = '업데이트 정보 없음';
     return;
   }
-  el.innerHTML = `업데이트 ${esc(fmtDateTime(m.updated))} · 새 영상 <b>${num(m.added)}</b>개`;
+  const stale = isStale();
+  const n = newCount();
+  chip.classList.toggle('has-new', n > 0 && !stale);
+  chip.classList.toggle('stale', !!stale);
+  chip.title = stale ? '자동 업데이트가 늦어지고 있어요' : `마지막 업데이트 ${fmtFull(m.updated)}`;
+  const when = esc(fmtWhen(m.updated));
+  el.innerHTML = stale
+    ? `업데이트 늦어짐 · ${when}`
+    : `${when}<span class="w-upd"> 업데이트</span> · ${n ? `새 영상 <b>${num(n)}</b>개` : '새 영상 없음'}`;
 }
 function updateLine(v) {
   const t = v.tn && T[v.tn];
-  const where = [t ? `${t.n} ${v.yr}` : (v.k === 't' ? 'Top Plays' : ''), v.rd ? ROUND_LABEL[v.rd] : ''].filter(Boolean).join(' · ');
+  const where = [t ? `${t.n} ${v.yr}` : (v.k === 't' ? 'Top Plays' : ''), v.rd ? ROUND_LABEL[v.rd] : ''].filter(Boolean).join(' ');
   const l = sideText(v.a, v.xa), r = sideText(v.b, v.xb);
   const who = v.mu ? (v.a || []).map((x) => P[x]?.s).join(', ') : (l && r ? `${l} vs ${r}` : l || r);
-  return `<li><a href="${webUrl(v.id)}" target="_blank" rel="noopener"><span class="meta">${esc(CH[v.ch] || '')}</span><span class="what">${esc([where, who].filter(Boolean).join(' — ') || v.t)}</span></a></li>`;
+  return `<li><a href="${webUrl(v.id)}" data-reveal="${esc(v.id)}"><span class="what">${esc([where, who].filter(Boolean).join(' · ') || v.t)}</span><span class="meta">${esc(CH[v.ch] || '')}</span></a></li>`;
 }
 function renderUpdatePanel() {
   const m = S.meta;
   const panel = $('#update-panel');
+  const head = '<div class="upd-head"><h2>업데이트 내역</h2><button type="button" class="upd-x" data-updclose aria-label="닫기">' + STOP_ICON + '</button></div>';
   if (!m) {
-    panel.innerHTML = '<p class="sub">업데이트 정보를 불러오지 못했습니다.</p>';
+    panel.innerHTML = head + '<p class="sub">업데이트 정보를 불러오지 못했어요.</p>';
     return;
   }
-  const rows = (m.updates || []).map((u) => {
-    // u.old = older uploads found by a back-fill (e.g. when the collection was extended back to 2022): not news
-    const label = u.mode === 'initial' ? `초기 수집 ${num(u.n)}개`
-      : [u.n || !u.old ? (u.n ? `새 영상 ${num(u.n)}개` : '새 영상 없음') : '', u.old ? `지난 영상 ${num(u.old)}개 추가` : ''].filter(Boolean).join(' · ');
+  const rows = [];
+  let empty = 0, first = true;
+  for (const u of m.updates || []) {
+    // runs that brought nothing new (or only older videos found by a back-fill) are folded into one line
+    if (!u.n) {
+      empty++;
+      continue;
+    }
     const items = (u.ids || []).map((id) => BY_ID.get(id)).filter(Boolean);
-    if (!items.length) return `<div class="upd"><div class="row"><time>${esc(fmtDateTime(u.at))}</time><span class="n${u.n || u.old ? '' : ' zero'}">${label}</span></div></div>`;
+    const label = u.mode === 'initial' ? `처음 모은 영상 ${num(u.n)}개` : `새 영상 ${num(u.n)}개${u.old ? ` <span class="old">· 예전 영상 ${num(u.old)}개 보충</span>` : ''}`;
+    if (!items.length) {
+      rows.push(`<div class="upd"><div class="row"><time>${esc(fmtDateTime(u.at))}</time><span class="n">${label}</span></div></div>`);
+      continue;
+    }
     const extra = u.n > items.length ? `<li class="meta">외 ${num(u.n - items.length)}개</li>` : '';
-    return `<details class="upd"><summary><time>${esc(fmtDateTime(u.at))}</time><span class="n">${label}</span></summary><ul>${items.map(updateLine).join('')}${extra}</ul></details>`;
-  }).join('');
-  const warn = (m.warnings || []).length ? `<p class="warn">${m.warnings.map(esc).join('<br>')}</p>` : '';
-  panel.innerHTML = `<h2>업데이트 내역</h2>
-    <p class="sub">매일 한국시간 04:00 · 16:00 자동 수집 · 전체 영상 ${num(m.total)}개 · 수집 방식 ${esc(m.source || '')}${m.rankings?.atp ? ` · 랭킹 기준 ${esc(fmtDate(m.rankings.atp))}` : ''}</p>${warn}${rows || '<p class="sub">내역이 없습니다.</p>'}`;
+    rows.push(`<details class="upd"${first ? ' open' : ''}><summary><time>${esc(fmtDateTime(u.at))}</time><span class="n">${label}</span></summary><ul>${items.map(updateLine).join('')}${extra}</ul></details>`);
+    first = false;
+  }
+  if (empty) rows.push(`<p class="sub upd-empty">새 영상이 없던 업데이트 ${empty}번은 접어 두었어요.</p>`);
+  const warn = [...(isStale() ? ['자동 업데이트가 늦어지고 있어요. 다음 업데이트 때 한꺼번에 들어와요.'] : []), ...(m.warnings || [])];
+  panel.innerHTML = `${head}
+    <p class="sub">하루 두 번(한국시간 04:00 · 16:00 무렵) 새 영상을 모아요 · 전체 영상 ${num(m.total)}개${m.rankings?.atp ? ` · 랭킹 기준 ${esc(fmtDate(m.rankings.atp))}` : ''}</p>
+    ${warn.length ? `<p class="warn">${warn.map(esc).join('<br>')}</p>` : ''}${rows.join('') || '<p class="sub">내역이 없어요.</p>'}`;
 }
 function toggleUpdatePanel(force) {
   const panel = $('#update-panel');
+  const chip = $('#update-chip');
   const open = force ?? panel.hidden;
   panel.hidden = !open;
-  $('#update-chip').setAttribute('aria-expanded', String(open));
-  if (open) renderUpdatePanel();
+  chip.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  renderUpdatePanel();
+  // a sheet just below the chip, whatever the scroll position
+  const r = chip.getBoundingClientRect();
+  const top = r.bottom > 0 && r.bottom < innerHeight / 2 ? r.bottom + 8 : 8;
+  panel.style.top = `${Math.round(top)}px`;
+  panel.style.maxHeight = `${Math.round(innerHeight - top - 12)}px`;
+}
+// an update's video in the panel: show its card on the page instead of leaving for YouTube
+function revealCard(id) {
+  toggleUpdatePanel(false);
+  const go = () => {
+    const sel = `#view .card[data-id="${CSS.escape(id)}"]`;
+    let el = $(sel);
+    for (let i = 0; !el && i < 40 && loadMore(); i++) el = $(sel);
+    if (!el) {
+      window.open(webUrl(id), '_blank', 'noopener');
+      return;
+    }
+    const g = el.closest('.mgroup');
+    let target = el;
+    if (g && PHONE_MQ.matches) mgGo(g, [...el.parentElement.children].indexOf(el), 'auto');
+    else if (g) target = g;
+    scrollToEl(target, { block: 'center' });
+    target.classList.remove('flash');
+    void target.offsetWidth;
+    target.classList.add('flash');
+  };
+  if (S.view !== 'latest' || isFiltered() || S.v) {
+    nav({ view: 'latest', tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', full: false, v: null });
+    requestAnimationFrame(() => requestAnimationFrame(go));
+  } else go();
 }
 
 /* ------------------------------------------------------------ embed + app */
 function stopPlaying() {
   if (S.playing && S.playing.isConnected) {
     S.playing.innerHTML = S.playing.dataset.html;
-    S.playing.classList.remove('playing');
+    S.playing.classList.remove('playing', 'loading');
   }
   if (S.playing) {
     S.playing.closest('.card')?.classList.remove('is-playing');
@@ -849,16 +1150,20 @@ function stopPlaying() {
   }
   S.playing = null;
 }
-function play(btn) {
-  const media = btn.closest('.media');
-  const id = btn.dataset.play;
+function play(media) {
+  const cardEl = media.closest('.card');
+  const id = cardEl.dataset.id;
+  const v = BY_ID.get(id);
   stopPlaying();
   media.dataset.html = media.innerHTML;
-  media.classList.add('playing');
+  media.classList.add('playing', 'loading');
   // a carousel card that is playing stays shown even if the layout flips (phone turned sideways for fullscreen)
-  media.closest('.card')?.classList.add('is-playing');
+  cardEl.classList.add('is-playing');
   media.closest('.mgroup')?.classList.add('has-playing');
-  media.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1" title="YouTube 영상" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  media.innerHTML = `<span class="spin" aria-hidden="true"></span><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1" title="YouTube 영상: ${esc(v ? v.t : '')}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  const frame = media.querySelector('iframe');
+  frame.addEventListener('load', () => media.classList.remove('loading'), { once: true });
+  frame.focus({ preventScroll: true });
   S.playing = media;
 }
 function openInApp(e, a) {
@@ -877,8 +1182,8 @@ function openInApp(e, a) {
 }
 
 /* ------------------------------------------------------------ zoom lock */
-// 모바일에서 손가락으로 확대·축소하지 못하게 합니다. iOS Safari는 viewport 설정(user-scalable=no)을
-// 무시하므로 두 손가락 제스처 자체를 막습니다.
+// 모바일에서 손가락으로 확대·축소하지 못하게 합니다(운영자 결정). 대신 글자는 확대 없이 읽히는 크기로 둡니다.
+// iOS Safari는 viewport 설정(user-scalable=no)을 무시하므로 두 손가락 제스처 자체를 막습니다.
 function lockZoom() {
   const stop = (e) => e.preventDefault();
   document.addEventListener('gesturestart', stop, { passive: false });
@@ -888,10 +1193,10 @@ function lockZoom() {
   }, { passive: false });
 }
 
-/* ------------------------------------------------------------ bug report */
-// 버그 리포트는 운영자의 Google 설문지로 전송되고, 응답은 연결된 Google 스프레드시트에 한 줄씩 쌓입니다.
+/* ------------------------------------------------------------ feedback (의견 보내기) */
+// 의견은 운영자의 Google 설문지로 전송되고, 응답은 연결된 Google 스프레드시트에 한 줄씩 쌓입니다.
 // action: 설문지 주소의 .../viewform 을 .../formResponse 로 바꾼 것. fields: 질문별 entry 번호.
-// action 이 비어 있으면 버그 리포트 버튼을 숨깁니다.
+// action 이 비어 있으면 의견 보내기 버튼을 숨깁니다.
 const FEEDBACK = {
   action: 'https://docs.google.com/forms/d/e/1FAIpQLSfT0hLztIY4mhMz3xWkL6_c-i72BmKPhqc4uKxXCA7pIh9ugQ/formResponse',
   fields: { type: '1423328377', body: '405467950', contact: '1055389040', page: '895461424', device: '1119908743' },
@@ -908,12 +1213,21 @@ function deviceInfo() {
 function reportMsg(text) {
   $('#report .report-msg').textContent = text;
 }
+function bodyError(text) {
+  const ta = $('#report textarea');
+  $('#report-body-err').textContent = text;
+  if (text) ta.setAttribute('aria-invalid', 'true');
+  else ta.removeAttribute('aria-invalid');
+}
 function openReport() {
   const dlg = $('#report');
   reportMsg('');
+  bodyError('');
   if (typeof dlg.showModal === 'function') dlg.showModal();
   else dlg.setAttribute('open', '');
-  setTimeout(() => dlg.querySelector('textarea').focus({ preventScroll: true }), 50);
+  // phones: no keyboard yet, so the choice of type stays in sight
+  const first = IS_MOBILE ? $('#report-title') : dlg.querySelector('textarea');
+  setTimeout(() => first.focus({ preventScroll: true }), 50);
 }
 function closeReport() {
   const dlg = $('#report');
@@ -923,7 +1237,7 @@ function closeReport() {
 async function sendReport(form) {
   const body = form.body.value.trim();
   if (body.length < 5) {
-    reportMsg('내용을 조금 더 자세히 적어 주세요.');
+    bodyError(body ? '5자 이상 적어 주세요.' : '내용을 적어 주세요.');
     form.body.focus();
     return;
   }
@@ -939,7 +1253,7 @@ async function sendReport(form) {
   }
   const last = Number(localStorage.getItem('reportAt') || 0);
   if (Date.now() - last < REPORT_GAP_MS) {
-    reportMsg('방금 보내 주셨어요. 잠시 후에 다시 보내 주세요.');
+    reportMsg('방금 보내 주셨어요. 20초쯤 뒤에 다시 보내 주세요.');
     return;
   }
   const values = {
@@ -961,7 +1275,7 @@ async function sendReport(form) {
     localStorage.setItem('reportAt', String(Date.now()));
     done();
   } catch (err) {
-    reportMsg('보내지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+    reportMsg('보내지 못했어요. 인터넷 연결을 확인하고 다시 보내 주세요. 적은 내용은 그대로 있어요.');
   } finally {
     btn.disabled = false;
     btn.textContent = '보내기';
@@ -974,6 +1288,7 @@ function bindReport() {
   dlg.addEventListener('click', (e) => {
     if (e.target === dlg || e.target.closest('[data-close]')) closeReport(); // 바깥 영역 · 닫기 버튼
   });
+  dlg.querySelector('textarea').addEventListener('input', () => bodyError(''));
   $('#report-form').addEventListener('submit', (e) => {
     e.preventDefault();
     sendReport(e.target);
@@ -990,17 +1305,19 @@ const KAKAO_SDK = {
 };
 let kakaoLoading = null;
 let toastTimer = null;
+let SHARE_FOR = null; // a video id when a card's share button opened the menu; null for the page
+let SHARE_TRIGGER = null;
 
 function shareContext() {
   if (S.view === 'tournaments' && S.tn) {
     const info = tileInfo(S.tn);
-    if (info) return [info.name, info.tourLabel, S.year !== 'all' ? S.year : ''].filter(Boolean).join(' ');
+    if (info) return [info.name, info.tourLabel, S.year && S.year !== 'all' ? S.year : ''].filter(Boolean).join(' ');
   }
   if (S.view === 'players' && S.sel.length) return S.sel.map((id) => P[id]?.n).filter(Boolean).join(' vs ');
   const search = [S.tq.trim(), S.pq.trim()];
   if (S.view === 'popular') {
     const p = PERIODS.find(([k]) => k === S.period);
-    return ['인기 하이라이트', p && p[0] !== 'all' ? p[1] : '', ...search].filter(Boolean).join(' · ');
+    return ['인기 하이라이트', p ? p[1] : '', ...search].filter(Boolean).join(' · ');
   }
   return search.filter(Boolean).join(' · ');
 }
@@ -1008,11 +1325,22 @@ function shareContext() {
 const SITE_URL = 'https://tennistv.pages.dev/';
 function shareData() {
   const page = SITE_URL;
+  const v = SHARE_FOR && BY_ID.get(SHARE_FOR);
+  if (v) {
+    const ctx = matchLabel(v) || v.t;
+    return {
+      ctx,
+      url: `${page}#latest?v=${encodeURIComponent(v.id)}`,
+      image: `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/hqdefault.jpg`, imageW: 480, imageH: 360,
+      title: `${ctx} — Tennis Highlights`,
+      text: '테니스 하이라이트 영상',
+    };
+  }
   const ctx = shareContext();
   return {
     ctx,
     url: page + location.hash,
-    image: new URL('og.png?v=3', page).href,
+    image: new URL('og.png?v=3', page).href, imageW: 1200, imageH: 630,
     title: ctx ? `${ctx} — Tennis Highlights` : 'Tennis Highlights',
     text: ctx ? `${ctx} 테니스 하이라이트 모음` : '투어 · 그랜드슬램 테니스 하이라이트를 대회별 · 선수별로 모아 보기',
   };
@@ -1071,7 +1399,7 @@ function kakaoSend(d) {
   const link = { mobileWebUrl: d.url, webUrl: d.url };
   K.Share.sendDefault({
     objectType: 'feed',
-    content: { title: d.title, description: d.text, imageUrl: d.image, imageWidth: 1200, imageHeight: 630, link },
+    content: { title: d.title, description: d.text, imageUrl: d.image, imageWidth: d.imageW, imageHeight: d.imageH, link },
     buttons: [{ title: '하이라이트 보기', link }],
   });
   return true;
@@ -1097,28 +1425,55 @@ async function shareTo(kind) {
     await nativeShare(d);
   }
 }
-function toggleShareMenu(force) {
+// the menu sits under the button that opened it; on phones it is a sheet at the bottom, in thumb reach
+function placeShareMenu(trigger) {
   const menu = $('#share-menu');
-  const open = force ?? menu.hidden;
-  menu.hidden = !open;
-  $('#share-btn').setAttribute('aria-expanded', String(open));
-  if (open) {
-    const { ctx } = shareData();
-    $('#share-what').textContent = ctx ? ` · ${ctx}` : '';
-    loadKakao();
-    menu.querySelector('button:not([hidden])')?.focus({ preventScroll: true });
+  menu.classList.toggle('sheet', PHONE_MQ.matches);
+  if (PHONE_MQ.matches) {
+    menu.style.left = menu.style.top = '';
+    return;
   }
+  const r = trigger.getBoundingClientRect();
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  const left = Math.min(Math.max(8, r.right - w), innerWidth - w - 8);
+  let top = r.bottom + 8;
+  if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 8);
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+}
+function toggleShareMenu(force, trigger = $('#share-btn'), vid = null) {
+  const menu = $('#share-menu');
+  const open = force ?? (menu.hidden || SHARE_TRIGGER !== trigger);
+  if (SHARE_TRIGGER && SHARE_TRIGGER !== trigger) SHARE_TRIGGER.setAttribute('aria-expanded', 'false');
+  menu.hidden = !open;
+  if (!open) {
+    SHARE_TRIGGER?.setAttribute('aria-expanded', 'false');
+    return;
+  }
+  SHARE_FOR = vid;
+  SHARE_TRIGGER = trigger;
+  trigger.setAttribute('aria-expanded', 'true');
+  const { ctx } = shareData();
+  $('#share-what').textContent = ctx ? ` · ${ctx}` : '';
+  placeShareMenu(trigger);
+  loadKakao();
+  menu.querySelector('button:not([hidden])')?.focus({ preventScroll: true });
+}
+function closeShareMenu({ refocus = false } = {}) {
+  if ($('#share-menu').hidden) return;
+  toggleShareMenu(false);
+  if (refocus && SHARE_TRIGGER?.isConnected) SHARE_TRIGGER.focus({ preventScroll: true });
 }
 function bindShare() {
   $('[data-share="sms"]').hidden = !IS_MOBILE;
   $('[data-share="more"]').hidden = !navigator.share;
-  $('#share-btn').addEventListener('click', () => toggleShareMenu());
+  $('#share-btn').addEventListener('click', (e) => toggleShareMenu(undefined, e.currentTarget, null));
   $('#share-menu').addEventListener('click', (e) => {
     const b = e.target.closest('[data-share]');
     if (!b) return;
-    toggleShareMenu(false);
-    $('#share-btn').focus({ preventScroll: true });
-    shareTo(b.dataset.share);
+    const kind = b.dataset.share;
+    closeShareMenu({ refocus: true });
+    shareTo(kind);
   });
   $('#share-menu').addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -1128,8 +1483,11 @@ function bindShare() {
     items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
   });
   document.addEventListener('click', (e) => {
-    if (!$('#share-menu').hidden && !e.target.closest('.share')) toggleShareMenu(false);
+    if (!e.target.closest('#share-menu, #share-btn, [data-sharev]')) closeShareMenu();
   });
+  addEventListener('scroll', () => {
+    if (!$('#share-menu').hidden && !PHONE_MQ.matches) closeShareMenu();
+  }, { passive: true });
 }
 
 /* ------------------------------------------------------------ lists */
@@ -1144,8 +1502,23 @@ function fillLists() {
   const ps = Object.values(P).filter((p) => p._cnt).sort((a, b) => (a.r || 9999) - (b.r || 9999) || b._cnt - a._cnt).slice(0, 400);
   $('#dl-players').innerHTML = ps.map((p) => `<option value="${esc(p.n)}">${esc((p.ko || [])[0] || '')}</option>`).join('');
   const chSel = $('#f-ch');
+  const cur = chSel.value;
   chSel.innerHTML = '<option value="all">채널 전체</option><option value="ko">한국어 중계 (tvN · ENA)</option>' +
     Object.entries(CH).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('');
+  chSel.value = cur || 'all';
+}
+
+/* ------------------------------------------------------------ theme */
+function syncThemeButton() {
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  $('#theme-toggle').setAttribute('aria-label', dark ? '라이트 모드로 바꾸기' : '다크 모드로 바꾸기');
+  $('#theme-toggle').title = dark ? '라이트 모드로 바꾸기' : '다크 모드로 바꾸기';
+}
+function setTheme(next, save) {
+  document.documentElement.setAttribute('data-theme', next);
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', next === 'dark' ? '#080b12' : '#f2f4f8');
+  if (save) try { localStorage.setItem('theme', next); } catch (err) { /* private mode */ }
+  syncThemeButton();
 }
 
 /* ------------------------------------------------------------ events */
@@ -1156,33 +1529,63 @@ function debounce(fn, ms) {
     t = setTimeout(() => fn(...a), ms);
   };
 }
+function clearSearch() {
+  $('#q-tournament').value = '';
+  $('#q-player').value = '';
+}
 function bind() {
   document.querySelector('.tabs').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-view]');
     if (!b) return;
-    const patch = { view: b.dataset.view };
-    if (b.dataset.view === 'tournaments') Object.assign(patch, { tn: null, year: 'all', ev: 'all' });
+    const patch = { view: b.dataset.view, v: null };
+    if (b.dataset.view === 'tournaments') Object.assign(patch, { tn: null, year: '', ev: 'all' });
     nav(patch, { scroll: true });
+  });
+  $('#find-toggle').addEventListener('click', () => {
+    S.findOpen = !S.findOpen;
+    renderChrome();
   });
   $('#q-tournament').addEventListener('input', debounce((e) => nav({ tq: e.target.value }, { push: false }), 180));
   $('#q-player').addEventListener('input', debounce((e) => nav({ pq: e.target.value }, { push: false }), 180));
   $('#f-tour').addEventListener('change', (e) => nav({ tour: e.target.value }, { push: false }));
   $('#f-kind').addEventListener('change', (e) => nav({ kind: e.target.value }, { push: false }));
   $('#f-ch').addEventListener('change', (e) => nav({ ch: e.target.value }, { push: false }));
+  $('#f-full').addEventListener('change', (e) => nav({ full: e.target.checked }, { push: false }));
+  // 초기화 clears the search and filters but stays in the tournament or view the visitor is in
   $('#reset').addEventListener('click', () => {
-    $('#q-tournament').value = '';
-    $('#q-player').value = '';
-    nav({ tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', year: 'all', ev: 'all', sel: [], tn: null });
+    clearSearch();
+    nav({ tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', full: false, ev: 'all', sel: [] });
   });
-  $('#top5').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-top]');
-    if (!b) return;
-    nav({ view: 'players', sel: toggleSel(b.dataset.top, S.view === 'players' ? S.sel : []) }, { scroll: true });
-  });
-  $('#view').addEventListener('click', (e) => {
-    const el = e.target.closest('[data-play],[data-more],[data-tile],[data-back],[data-year],[data-ev],[data-player],[data-clearsel],[data-opp],[data-oppall],[data-mgopen],[data-mgclose],[data-mgstep],[data-mgdot],[data-showall],[data-app],[data-period]');
+  const view = $('#view');
+  view.addEventListener('click', (e) => {
+    // with 영상 바로 보기 on, the whole thumbnail plays the video here
+    const thumb = e.target.closest('.thumb');
+    if (thumb && document.body.classList.contains('embed')) {
+      e.preventDefault();
+      play(thumb.closest('.media'));
+      return;
+    }
+    const el = e.target.closest('[data-stop],[data-sharev],[data-unfocus],[data-retry],[data-pq],[data-clearq],[data-reset],[data-more],[data-tile],[data-back],[data-ev],[data-player],[data-clearsel],[data-opp],[data-oppall],[data-mgopen],[data-mgclose],[data-mgstep],[data-mgdot],[data-showall],[data-app],[data-period]');
     if (!el) return;
-    if (el.hasAttribute('data-opp')) toggleOpp(el);
+    if (el.hasAttribute('data-stop')) {
+      const c = el.closest('.card');
+      stopPlaying();
+      c.querySelector('.thumb')?.focus({ preventScroll: true });
+    } else if (el.dataset.sharev) toggleShareMenu(undefined, el, el.dataset.sharev);
+    else if (el.hasAttribute('data-unfocus')) nav({ v: null });
+    else if (el.hasAttribute('data-retry')) {
+      S.error = null;
+      S.fullError = false;
+      render();
+      load();
+    } else if (el.hasAttribute('data-pq')) {
+      $('#q-player').value = el.dataset.pq;
+      nav({ pq: el.dataset.pq }, { push: false });
+    } else if (el.hasAttribute('data-clearq')) {
+      clearSearch();
+      nav({ tq: '', pq: '' }, { push: false });
+    } else if (el.hasAttribute('data-reset')) $('#reset').click();
+    else if (el.hasAttribute('data-opp')) toggleOpp(el);
     else if (el.hasAttribute('data-oppall')) toggleOppAll(el);
     else if (el.hasAttribute('data-mgopen')) toggleDrawer(el.closest('.mgroup'));
     else if (el.hasAttribute('data-mgclose')) {
@@ -1193,34 +1596,56 @@ function bind() {
       const g = el.closest('.mgroup');
       mgGo(g, Number(g.dataset.i || 0) + Number(el.dataset.mgstep));
     } else if (el.dataset.mgdot) mgGo(el.closest('.mgroup'), Number(el.dataset.mgdot));
-    else if (el.dataset.play) play(el);
-    else if (el.hasAttribute('data-more')) loadMore();
-    else if (el.dataset.tile) nav({ tn: el.dataset.tile, year: 'all', ev: 'all' }, { scroll: true });
-    else if (el.hasAttribute('data-back')) nav({ tn: null, year: 'all', ev: 'all' });
-    else if (el.dataset.year) nav({ year: el.dataset.year }, { push: false });
+    else if (el.hasAttribute('data-more')) {
+      loadMore();
+      observeMore();
+    } else if (el.dataset.tile) nav({ tn: el.dataset.tile, year: '', ev: 'all' }, { scroll: true });
+    else if (el.hasAttribute('data-back')) nav({ tn: null, year: '', ev: 'all' });
     else if (el.dataset.ev) nav({ ev: el.dataset.ev }, { push: false });
     else if (el.dataset.period) nav({ period: el.dataset.period }, { push: false });
-    else if (el.dataset.player) nav({ sel: toggleSel(el.dataset.player, S.sel) });
-    else if (el.hasAttribute('data-clearsel')) nav({ sel: [] });
+    else if (el.dataset.player) {
+      AFTER_RENDER = () => scrollToEl($('#view .sel-bar'));
+      nav({ sel: toggleSel(el.dataset.player, S.sel) });
+    } else if (el.hasAttribute('data-clearsel')) nav({ sel: [] });
     else if (el.dataset.showall) {
       S.showAll[el.dataset.showall] = !S.showAll[el.dataset.showall];
       render();
     } else if (el.dataset.app) openInApp(e, el);
   });
+  view.addEventListener('change', (e) => {
+    if (e.target.matches('[data-yearsel]')) nav({ year: e.target.value }, { push: false });
+  });
+
+  const panel = $('#update-panel');
   $('#update-chip').addEventListener('click', () => toggleUpdatePanel());
+  panel.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (e.target.closest('[data-updclose]')) {
+      toggleUpdatePanel(false);
+      $('#update-chip').focus({ preventScroll: true });
+      return;
+    }
+    const a = e.target.closest('[data-reveal]');
+    if (a) {
+      e.preventDefault();
+      revealCard(a.dataset.reveal);
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (!panel.hidden && !e.target.closest('#update-chip')) toggleUpdatePanel(false);
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (!$('#share-menu').hidden) {
-      toggleShareMenu(false);
-      $('#share-btn').focus();
-    } else if (!$('#update-panel').hidden) toggleUpdatePanel(false);
-    else if (DRAWER) closeDrawer();
+    if (!$('#share-menu').hidden) closeShareMenu({ refocus: true });
+    else if (!panel.hidden) {
+      toggleUpdatePanel(false);
+      $('#update-chip').focus({ preventScroll: true });
+    } else if (DRAWER) closeDrawer();
   });
   bindMatchGroups();
   bindShare();
   bindReport();
   lockZoom();
-  $('#update-panel').addEventListener('click', (e) => e.stopPropagation());
 
   const embed = $('#embed-toggle');
   embed.checked = localStorage.getItem('embed') === '1';
@@ -1229,36 +1654,44 @@ function bind() {
     localStorage.setItem('embed', embed.checked ? '1' : '0');
     document.body.classList.toggle('embed', embed.checked);
     if (!embed.checked) stopPlaying();
+    if (embed.checked && !localStorage.getItem('embedHint')) {
+      toast('이제 썸네일을 누르면 이 페이지에서 바로 재생돼요');
+      localStorage.setItem('embedHint', '1');
+    }
   });
+  syncThemeButton();
   $('#theme-toggle').addEventListener('click', () => {
-    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', next);
-    document.querySelector('meta[name="theme-color"]').setAttribute('content', next === 'dark' ? '#080b12' : '#f2f4f8');
-    try { localStorage.setItem('theme', next); } catch (err) { /* private mode */ }
+    setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+  });
+  // no theme picked here: follow the phone's light/dark setting as it changes
+  matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', (e) => {
+    let saved = null;
+    try { saved = localStorage.getItem('theme'); } catch (err) { /* private mode */ }
+    if (!saved) setTheme(e.matches ? 'light' : 'dark', false);
   });
   window.addEventListener('hashchange', () => {
     parseHash();
+    // back/forward: the fields show what the page shows, even if one of them has focus
+    $('#q-tournament').value = S.tq;
+    $('#q-player').value = S.pq;
     S.limit = PAGE;
     render();
   });
+  $('#refresh-btn').addEventListener('click', () => {
+    $('#refresh-bar').hidden = true;
+    load();
+  });
+  $('#refresh-x').addEventListener('click', () => { $('#refresh-bar').hidden = true; });
 }
 function bindMatchGroups() {
   const view = $('#view');
-  // phones: a tap on a side card of a carousel brings it to the middle instead of opening it;
-  // wider screens: the thumbnail or title of a match card folds out its videos instead of opening YouTube
+  // phones: a tap on a side card of a carousel brings it to the front instead of opening it
   view.addEventListener('click', (e) => {
     const slide = e.target.closest('.mg-track > .slide');
-    if (!slide) return;
-    if (PHONE_MQ.matches) {
-      if (slide.classList.contains('is-active')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      mgGo(slide.closest('.mgroup'), [...slide.parentElement.children].indexOf(slide));
-    } else if (e.target.closest('.thumb, h3 a')) {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleDrawer(slide.closest('.mgroup'));
-    }
+    if (!slide || !PHONE_MQ.matches || slide.classList.contains('is-active')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    mgGo(slide.closest('.mgroup'), [...slide.parentElement.children].indexOf(slide));
   }, true);
   let frame = 0;
   const dirty = new Set();
@@ -1300,39 +1733,84 @@ function toggleSel(id, current) {
 }
 
 /* ------------------------------------------------------------ boot */
+function setData(d, partial) {
+  S.data = d;
+  S.partial = partial;
+  prepare(d);
+}
 async function load() {
   try {
     const r = await fetch('data/meta.json', { cache: 'no-store' });
     if (r.status === 404) {
       S.data = { videos: [] };
-      S.error = emptyState('데이터 준비 중입니다.', ' 첫 자동 업데이트가 끝나면 하이라이트가 표시됩니다.');
+      S.error = emptyState('데이터를 준비하고 있어요.', '첫 자동 업데이트가 끝나면 하이라이트가 표시돼요.');
       renderUpdateChip();
       render();
       return;
     }
     if (!r.ok) throw new Error(`meta ${r.status}`);
     S.meta = await r.json();
+    initSeen();
+    computeNew();
     renderUpdateChip();
-    const d = await fetch(`data/videos.json?v=${encodeURIComponent(S.meta.version || Date.now())}`);
+    const ver = encodeURIComponent(S.meta.version || Date.now());
+    // first visit of the page: the small file first, so the newest videos show while the archive loads
+    if (!S.data) {
+      try {
+        const lr = await fetch(`data/latest.json?v=${ver}`);
+        if (lr.ok) {
+          setData(await lr.json(), true);
+          renderUpdateChip();
+          render();
+        }
+      } catch (err) { /* no small file: wait for the full one */ }
+    }
+    const d = await fetch(`data/videos.json?v=${ver}`);
     if (!d.ok) throw new Error(`videos ${d.status}`);
-    S.data = await d.json();
-    prepare(S.data);
+    const full = await d.json();
+    const swap = S.partial && !!S.data;
+    setData(full, false);
     S.error = null;
+    S.fullError = false;
+    renderUpdateChip();
+    if (swap && S.playing) {
+      S.stale = true; // a video is playing: switch to the full list on the next change instead of now
+      return;
+    }
+    const y = scrollY;
+    render();
+    if (swap) window.scrollTo(0, y);
+    return;
   } catch (err) {
     console.error(err);
-    S.error = emptyState('데이터를 불러오지 못했습니다.', ' 잠시 후 새로고침해 주세요.');
+    if (S.data && S.partial) S.fullError = true;
+    else if (!S.data) S.error = errorState();
+    else toast('새 영상을 불러오지 못했어요. 잠시 후 다시 시도해 주세요');
   }
   render();
 }
 
 parseHash();
+// a shared link that searches or filters opens with the 찾기 panel showing what is applied
+S.findOpen = isFiltered();
 bind();
 render();
 load();
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible' || !S.meta) return;
+  if (document.visibilityState === 'hidden') {
+    markSeen();
+    return;
+  }
+  VISIBLE_SINCE = Date.now();
+  if (!S.meta) return;
+  renderUpdateChip(); // 오늘 / 어제 may have changed while the page was hidden
   try {
     const m = await fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.json());
-    if (m.version && m.version !== S.meta.version) load();
+    // new data: offer it instead of re-drawing under the visitor (a video may be playing)
+    if (m.version && m.version !== S.meta.version) {
+      $('#refresh-text').textContent = m.added ? `새 영상 ${num(m.added)}개가 들어왔어요` : '새 업데이트가 있어요';
+      $('#refresh-bar').hidden = false;
+    }
   } catch (err) { /* offline */ }
 });
+addEventListener('pagehide', markSeen);

@@ -1,5 +1,6 @@
 {
   "_help": "선수 사전. 랭킹(ESPN 상위 150명, 매 실행 자동 갱신)에 없는 선수나 한글 이름·다른 표기를 여기에 추가합니다. name=영문 표시 이름, tour=atp/wta, ko=한글 이름(첫 항목의 마지막 단어는 성으로도 인식), alt=영문 다른 표기, short=리본에 쓸 짧은 이름(기본은 성).",
+  "ignore": ["More Feature"],
   "players": [
     { "name": "Alexander Zverev", "tour": "atp", "ko": ["알렉산더 즈베레프", "즈베레프", "츠베레프"], "alt": ["Sascha Zverev"] },
     { "name": "Jannik Sinner", "tour": "atp", "ko": ["야닉 시너", "야닉 신네르", "신네르", "시너"] },

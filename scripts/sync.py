@@ -34,6 +34,7 @@ KEEP_UPDATES = 30
 # (a back-fill of older uploads is not news)
 NEWS_MARGIN_DAYS = 7
 UPDATE_ID_LIMIT = 200
+LATEST_N = 300  # videos in docs/data/latest.json, the small file the site renders first
 # view counts are kept to this many significant digits: the site shows them as e.g. "152만회", and rounding
 # keeps most counts unchanged between runs (smaller data commits)
 VIEW_DIGITS = 3
@@ -106,6 +107,15 @@ def round_views(n):
         return n
     step = 10 ** (len(str(n)) - VIEW_DIGITS)
     return n // step * step
+
+
+def write_latest(payload):
+    """latest.json: the newest videos and only the players they name. The site shows the 최신 tab from it
+    while the full videos.json is still loading (a phone on mobile data waits for ~1 MB otherwise)."""
+    vids = sorted(payload["videos"], key=lambda v: v["at"], reverse=True)[:LATEST_N]
+    keep = {pid for v in vids for pid in v.get("a", []) + v.get("b", [])}
+    small = dict(payload, videos=vids, players={k: p for k, p in payload["players"].items() if k in keep})
+    write_text(OUT / "latest.json", json.dumps(small, ensure_ascii=False, separators=(",", ":")) + "\n")
 
 
 def run_classifier(raw_by_ch, channels, rankings):
@@ -305,6 +315,7 @@ def main():
     updates = [entry] + meta_prev.get("updates", [])
 
     write_text(OUT / "videos.json", body + "\n")
+    write_latest(payload)
     n_added = len(added)
     source = "YouTube Data API" if key and not api_dead else "RSS"
     if args.no_fetch and meta_prev.get("updated"):
