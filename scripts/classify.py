@@ -934,8 +934,10 @@ class Classifier:
         if rd and rd[0].isdigit() and rd.endswith("R"):
             rd = ordinal_round(int(rd[0]), self.tournaments.draw(tid, tour)) if tid else rd
 
-        ym = YEAR_RE.search(folded)
-        year = int(ym.group(1)) if ym else int(rec["p"][:4])
+        # the first year in the title that can be the match's: at most a year past the upload (Brisbane 2025 is
+        # played from late December 2024), so "Djokovic On LA 2028 | Indian Wells 2024 ..." is a 2024 video
+        up = int(rec["p"][:4])
+        year = next((int(m.group(1)) for m in YEAR_RE.finditer(folded) if int(m.group(1)) <= up + 1), up)
         if year < MIN_YEAR:
             return None, "too-old"
 

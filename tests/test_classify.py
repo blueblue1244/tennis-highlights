@@ -128,6 +128,14 @@ class MultiAndEdgeCases(unittest.TestCase):
         v = run("tennistv", "Tommy Paul Battles Adrian Mannarino For A Place In Round 3 | Miami 2026 Highlights")
         self.assertEqual(v["rd"], "R64")
 
+    def test_title_year_past_the_upload(self):
+        # a year later than the upload by more than one is not the match's year (LA 2028 is the Olympics)
+        v = run("tennistv", "Sinner vs Alcaraz Highlights On The Road To LA 2028 | Indian Wells 2024", published="2024-03-15T10:00:00Z")
+        self.assertEqual((v["tn"], v["yr"]), ("indian-wells", 2024))
+        # a season that starts in late December carries next year's number
+        v = run("tennistv", "Novak Djokovic vs Rinky Hijikata | Brisbane 2025 Highlights", published="2024-12-31T10:00:00Z")
+        self.assertEqual(v["yr"], 2025)
+
     def test_year_marks_the_tournament(self):
         v = run("tennistv", "Carlos Alcaraz vs Jannik Sinner: First Meeting Since US Open Final | Beijing 2025 Final Highlights")
         self.assertEqual((v["tn"], v["rd"]), ("beijing", "F"))
@@ -211,6 +219,7 @@ class CompilationsAndFilters(unittest.TestCase):
             ("wimbledon", "Can these Wimbledon stars draw their spirit animal? | Young Reporter puts them to the test!"),
             ("ao", "No Sinner? No worries! AO27 predictions | Pod Laver Arena"),
             ("wta", "Trophy Ceremony | 2025 Madrid"),
+            ("tennistv", "Djokovic On LA 2028, Alcaraz Talks Recovery & More! | Best Of Indian Wells 2024 Media Day"),
         ]:
             self.assertIsNone(run(ch, t), t)
 

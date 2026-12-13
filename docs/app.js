@@ -51,7 +51,7 @@ const S = {
 };
 let P = {}, T = {}, CH = {}, VIDEOS = [], BY_ID = new Map(), TOP5 = new Map();
 // catch-up: videos collected since the visitor's last visit (on a first visit: in the last 24 hours)
-let NEW = new Set(), NEW_N = 0, SEEN_FROM = null, VISIBLE_SINCE = Date.now();
+let NEW = new Set(), NEW_N = 0, SEEN_FROM = null, SEEN_BASE = '', NEW_FROM = '', NEW_BY_VISIT = false, VISIBLE_SINCE = Date.now();
 
 /* ------------------------------------------------------------ formatting (all times in KST) */
 const kstParts = (iso, opts) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', ...opts }).formatToParts(new Date(iso))
@@ -203,17 +203,26 @@ function assignMatchGroups() {
   }
 }
 
-/* ------------------------------------------------------------ catch-up */
+/* ------------------------------------------------------------ catch-up
+   seenRun: the update the visitor last looked at (a visit of 15 s or more). seenFrom: where 'new' began on
+   that look ('' when it was the first visit's last 24 hours). Until the next update comes in, a return visit
+   shows the same videos as new: a quick look from a KakaoTalk link does not empty the morning's list. */
 function initSeen() {
   if (SEEN_FROM !== null) return;
-  try { SEEN_FROM = localStorage.getItem('seenRun') || ''; } catch (err) { SEEN_FROM = ''; }
+  try {
+    SEEN_FROM = localStorage.getItem('seenRun') || '';
+    SEEN_BASE = localStorage.getItem('seenFrom') || '';
+  } catch (err) { SEEN_FROM = ''; }
 }
 function computeNew() {
   NEW = new Set();
   NEW_N = 0;
   const m = S.meta;
   if (!m) return;
-  const from = SEEN_FROM ? Date.parse(SEEN_FROM) : Date.parse(m.updated) - 864e5;
+  // the same update as on the last look: what was new then is still new; a later update: all since that look
+  NEW_FROM = SEEN_FROM && SEEN_FROM === m.updated ? SEEN_BASE : SEEN_FROM;
+  NEW_BY_VISIT = !!NEW_FROM;
+  const from = NEW_FROM ? Date.parse(NEW_FROM) : Date.parse(m.updated) - 864e5; // first visit: the last 24 hours
   for (const u of m.updates || []) {
     if (!(Date.parse(u.at) > from) || u.mode === 'initial') continue; // the first collection is the archive, not news
     NEW_N += u.n || 0;
@@ -224,7 +233,11 @@ const newCount = () => (VIDEOS.length ? [...NEW].filter((id) => BY_ID.has(id)).l
 // remember the update the visitor has now seen (only after a real look, not a bounce)
 function markSeen() {
   if (!S.meta || Date.now() - VISIBLE_SINCE < SEEN_DWELL_MS) return;
-  try { localStorage.setItem('seenRun', S.meta.updated); } catch (err) { /* private mode */ }
+  if (SEEN_FROM === S.meta.updated) return; // this update was looked at before: keep where 'new' began
+  try {
+    localStorage.setItem('seenRun', S.meta.updated);
+    localStorage.setItem('seenFrom', NEW_FROM);
+  } catch (err) { /* private mode */ }
 }
 
 /* ------------------------------------------------------------ filtering */
@@ -390,27 +403,48 @@ function scrollToEl(el, { block = 'start' } = {}) {
 }
 
 /* ------------------------------------------------------------ cards */
-function nameHtml(pid) {
+function nameHtml(pid, tail = '') {
   const p = P[pid];
   if (!p) return '';
   const top = isTop5(pid);
-  return `<span class="who">${top ? `<b class="rk" title="${top.tour.toUpperCase()} 단식 랭킹 ${top.rank}위">${top.rank}위</b>` : ''}${esc(p.s)}</span>`;
+  return `<span class="who">${top ? `<b class="rk" title="${top.tour.toUpperCase()} 단식 랭킹 ${top.rank}위">${top.rank}위</b>` : ''}${esc(p.s)}${tail}</span>`;
+}
+// several players in one video (Top Plays, a day's matches): the first three, then how many more
+const NAMES_SHOWN = 3;
+function namesHtml(ids) {
+  const known = (ids || []).filter((x) => P[x]);
+  const shown = known.slice(0, NAMES_SHOWN);
+  const html = shown.map((x, i) => nameHtml(x, i < shown.length - 1 ? ',' : '')).join('');
+  return known.length > shown.length ? `${html}<span class="more-n">외 ${known.length - shown.length}명</span>` : html;
+}
+function namesText(ids) {
+  const known = (ids || []).map((x) => P[x]?.s).filter(Boolean);
+  const shown = known.slice(0, NAMES_SHOWN).join(', ');
+  return known.length > NAMES_SHOWN ? `${shown} 외 ${known.length - NAMES_SHOWN}명` : shown;
 }
 function sideHtml(ids, raw, sep = '/') {
-  const parts = (ids || []).map(nameHtml);
+  const parts = (ids || []).map((x) => nameHtml(x));
   if (raw) for (const r of raw.split('/')) parts.push(`<span class="who raw">${esc(r)}</span>`);
   return parts.join(`<span class="pair-sep">${sep}</span>`);
 }
 function playersLine(v) {
-  if (v.k === 't') {
-    const who = (v.a || []).map(nameHtml).join(' ');
-    return `<span class="tp">Top Plays</span>${who}`;
-  }
-  if (v.mu) return `<span class="tp">여러 경기</span>${sideHtml(v.a, null, '·')}`;
+  if (v.k === 't') return `<span class="tp">Top Plays</span>${namesHtml(v.a)}`;
+  if (v.mu) return `<span class="tp">여러 경기</span>${namesHtml(v.a)}`;
   const left = sideHtml(v.a, v.xa), right = sideHtml(v.b, v.xb);
   if (left && right) return `${left}<span class="vs">vs</span>${right}`;
   if (left || right) return left || right;
   return `<span class="muted">${esc(CH[v.ch] || '')}</span>`;
+}
+function ribbonName(v) {
+  const t = v.tn && T[v.tn];
+  if (t) return `${t.n} ${v.yr}`;
+  return `${v.k === 't' ? '모음 영상' : '기타 경기'}${v.yr ? ` ${v.yr}` : ''}`;
+}
+function whoText(v) {
+  if (v.k === 't') return v.a?.length ? `Top Plays: ${namesText(v.a)}` : 'Top Plays';
+  if (v.mu) return namesText(v.a);
+  const l = sideText(v.a, v.xa), r = sideText(v.b, v.xb);
+  return l && r ? `${l} vs ${r}` : l || r || CH[v.ch] || '';
 }
 function sideText(ids, raw) {
   return [...(ids || []).map((x) => P[x]?.s).filter(Boolean), ...(raw ? raw.split('/') : [])].join('/');
@@ -437,7 +471,7 @@ function appUrl(id) {
   if (IS_IOS) return `youtube://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
   return webUrl(id);
 }
-const YT_ICON = '<svg viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#ff0033"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg>';
+const YT_ICON = '<svg viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" rx="5"/><path d="M11 5.5v9l8-4.5z"/></svg>'; // colours: .act.ytb in styles.css
 const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l14-8z"/></svg>';
 const EYE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.2"/></svg>';
 const SHARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.7l7.4-4.3M8.3 13.3l7.4 4.3"/></svg>';
@@ -445,8 +479,7 @@ const STOP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 
 
 // group: number of videos of the same match, for the card that stands for them
 function card(v, { cls = '', attrs = '', group = 0 } = {}) {
-  const t = v.tn && T[v.tn];
-  const tn = t ? `${t.n} ${v.yr}` : (v.k === 't' ? `Top Plays ${v.yr || ''}`.trim() : `대회 미분류${v.yr ? ` ${v.yr}` : ''}`);
+  const tn = ribbonName(v);
   const rd = v.rd ? ROUND_LABEL[v.rd] || v.rd : '';
   const sf = surfaceOf(v);
   const tags = [];
@@ -711,20 +744,37 @@ function renderLatest() {
   const items = groupItems(list, { byDate: true });
   const isNew = (vs) => vs.some((v) => NEW.has(v.id));
   const fresh = items.filter(isNew);
-  const m = S.meta;
-  const when = m ? `${fmtWhen(m.updated)} 업데이트` : '';
   if (fresh.length && fresh.length <= PAGE) {
     const n = fresh.reduce((c, vs) => c + vs.filter((v) => NEW.has(v.id)).length, 0);
-    const since = SEEN_FROM ? '지난번에 보신 뒤 들어온 영상' : '최근 24시간 동안 들어온 영상';
-    return `<div class="result-head catch"><h2>새 영상 ${num(n)}개</h2><span class="cnt">${since} · ${esc(when)}</span></div>` +
+    const since = NEW_BY_VISIT ? '지난 방문 뒤 들어온 영상' : '최근 24시간 동안 들어온 영상';
+    return `<div class="result-head catch"><h2>새 영상 ${num(n)}개</h2><span class="cnt">${since}</span></div>` +
+      (fresh.length >= DIGEST_MIN ? digest(fresh) : '') +
       `<div class="grid">${fresh.map(gridItem).join('')}</div>` +
       '<div class="seen-line" role="separator"><span>여기까지 새 영상이에요</span></div>' +
       '<div class="result-head"><h2>지난 영상</h2></div>' +
       grid(null, { items: items.filter((vs) => !isNew(vs)), sec: daySec });
   }
-  const sub = fresh.length ? `새 영상 ${num(newCount())}개 · ${when}` : `새 영상 없음 · ${when}`;
+  // the update's time is on the chip just above
+  const sub = fresh.length ? `새 영상 ${num(newCount())}개` : NEW_BY_VISIT ? '지난 방문 뒤 새 영상 없음' : '최근 24시간 동안 새 영상 없음';
   return `<div class="result-head"><h2>최신 하이라이트</h2><span class="cnt">${esc(sub)}</span></div>` +
     (items.length ? grid(null, { items, sec: daySec }) : emptyState('아직 영상이 없어요.'));
+}
+
+// 지난밤 한눈에: one row per new match; a tap brings its card into view
+const DIGEST_MIN = 3, DIGEST_SHOWN = 8;
+function digest(items) {
+  const rows = items.map((vs, i) => {
+    const v = vs[0];
+    const where = [ribbonName(v), v.rd ? ROUND_LABEL[v.rd] || v.rd : ''].filter(Boolean).join(' ');
+    const note = vs.length > 1 ? `영상 ${vs.length}개` : v.full ? '풀매치' : '';
+    return `<li${i >= DIGEST_SHOWN ? ' class="extra"' : ''}><button type="button" class="dg s-${surfaceOf(v)}" data-reveal="${esc(v.id)}">` +
+      '<i class="sf-dot" aria-hidden="true"></i>' +
+      `<span class="dg-txt"><span class="dg-where">${esc(where)}</span><span class="dg-who">${esc(whoText(v))}</span></span>` +
+      `<span class="dg-meta">${v.dur ? `<span><span class="sr-only">길이 </span>${fmtDur(v.dur)}</span>` : ''}${note ? `<span>${note}</span>` : ''}</span></button></li>`;
+  });
+  const rest = items.length - DIGEST_SHOWN;
+  return `<ol class="digest" aria-label="새 영상 경기 목록">${rows.join('')}</ol>` +
+    (rest > 0 ? `<button type="button" class="link-btn dg-all" data-dgall="${rest}" aria-expanded="false">나머지 ${rest}경기 더 보기</button>` : '');
 }
 
 function renderPopular() {
@@ -1053,11 +1103,12 @@ function renderUpdateChip() {
   const n = newCount();
   chip.classList.toggle('has-new', n > 0 && !stale);
   chip.classList.toggle('stale', !!stale);
-  chip.title = stale ? '자동 업데이트가 늦어지고 있어요' : `마지막 업데이트 ${fmtFull(m.updated)}`;
+  const since = NEW_BY_VISIT ? '지난 방문 뒤' : '최근 24시간 동안';
+  chip.title = stale ? '자동 업데이트가 늦어지고 있어요' : `마지막 업데이트 ${fmtFull(m.updated)}, ${since} 새 영상 ${num(n)}개`;
   const when = esc(fmtWhen(m.updated));
   el.innerHTML = stale
-    ? `업데이트 늦어짐 · ${when}`
-    : `${when}<span class="w-upd"> 업데이트</span> · ${n ? `새 영상 <b>${num(n)}</b>개` : '새 영상 없음'}`;
+    ? `업데이트 늦어짐<span class="sr-only">, </span><span class="uc-n">${when}</span>`
+    : `${when}<span class="w-upd"> 업데이트</span><span class="sr-only">, </span><span class="uc-n">${n ? `새 영상 <b>${num(n)}</b>개` : '새 영상 없음'}</span>`;
 }
 function updateLine(v) {
   const t = v.tn && T[v.tn];
@@ -1095,7 +1146,7 @@ function renderUpdatePanel() {
   if (empty) rows.push(`<p class="sub upd-empty">새 영상이 없던 업데이트 ${empty}번은 접어 두었어요.</p>`);
   const warn = [...(isStale() ? ['자동 업데이트가 늦어지고 있어요. 다음 업데이트 때 한꺼번에 들어와요.'] : []), ...(m.warnings || [])];
   panel.innerHTML = `${head}
-    <p class="sub">하루 두 번(한국시간 04:00 · 16:00 무렵) 새 영상을 모아요 · 전체 영상 ${num(m.total)}개${m.rankings?.atp ? ` · 랭킹 기준 ${esc(fmtDate(m.rankings.atp))}` : ''}</p>
+    <p class="sub">하루 두 번, 한국시간 04:00와 16:00 무렵에 새 영상을 모아요.<br>전체 영상 ${num(m.total)}개${m.rankings?.atp ? `, 랭킹 기준 ${esc(fmtDate(m.rankings.atp))}` : ''}</p>
     ${warn.length ? `<p class="warn">${warn.map(esc).join('<br>')}</p>` : ''}${rows.join('') || '<p class="sub">내역이 없어요.</p>'}`;
 }
 function toggleUpdatePanel(force) {
@@ -1565,7 +1616,7 @@ function bind() {
       play(thumb.closest('.media'));
       return;
     }
-    const el = e.target.closest('[data-stop],[data-sharev],[data-unfocus],[data-retry],[data-pq],[data-clearq],[data-reset],[data-more],[data-tile],[data-back],[data-ev],[data-player],[data-clearsel],[data-opp],[data-oppall],[data-mgopen],[data-mgclose],[data-mgstep],[data-mgdot],[data-showall],[data-app],[data-period]');
+    const el = e.target.closest('[data-stop],[data-sharev],[data-unfocus],[data-retry],[data-pq],[data-clearq],[data-reset],[data-more],[data-tile],[data-back],[data-ev],[data-player],[data-clearsel],[data-opp],[data-oppall],[data-mgopen],[data-mgclose],[data-mgstep],[data-mgdot],[data-showall],[data-app],[data-period],[data-reveal],[data-dgall]');
     if (!el) return;
     if (el.hasAttribute('data-stop')) {
       const c = el.closest('.card');
@@ -1610,8 +1661,15 @@ function bind() {
     else if (el.dataset.showall) {
       S.showAll[el.dataset.showall] = !S.showAll[el.dataset.showall];
       render();
+    } else if (el.dataset.reveal) revealCard(el.dataset.reveal);
+    else if (el.dataset.dgall) {
+      const all = $('#view .digest').classList.toggle('all');
+      el.setAttribute('aria-expanded', String(all));
+      el.textContent = all ? '접기' : `나머지 ${el.dataset.dgall}경기 더 보기`;
     } else if (el.dataset.app) openInApp(e, el);
   });
+  // iOS Safari draws :active (the pressed look) only once the page listens for touches
+  document.addEventListener('touchstart', () => {}, { passive: true });
   view.addEventListener('change', (e) => {
     if (e.target.matches('[data-yearsel]')) nav({ year: e.target.value }, { push: false });
   });
