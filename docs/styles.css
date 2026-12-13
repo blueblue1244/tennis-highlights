@@ -1,7 +1,6 @@
 /* Hallmark · checked: 2026-12-13 · genre: atmospheric (inferred) · shape: app screen
  * floor: 0 open (73 dismissed: the hidden, line-clamped tail of a YouTube title) · fixed: 7a 7b 26b 34 39a 48 63 67 · structural: printed in .hallmark/audit-2026-12-13.md
  * built: the project · redesign: restyle · v2.0.0
- * waive 39b: a digest row holds two lines (where, then who), so it stands 60px
  * dismissed 49b: YouTube titles are the channels' words, clamped to two lines */
 :root {
   /* Korean text uses the phone's own font (no download); Barlow Condensed is for Latin names and numbers */
@@ -90,7 +89,7 @@ button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* pressed: every control answers the thumb at once (no transition, so there is no motion to reduce) */
 button:active:not(:disabled), .chk:active, .embed-toggle:active, .brand:active, a.act:active, .report-types span:active { transform: scale(.97); }
-.share-menu button:active:not(:disabled), button.dg:active:not(:disabled) { transform: none; background: var(--panel2); }
+.share-menu button:active:not(:disabled) { transform: none; background: var(--panel2); }
 .upd summary:active, .upd li a:active { background: var(--panel2); }
 .media .thumb:active img { opacity: .75; }
 .foot .yt:active { color: var(--muted); }
@@ -369,19 +368,6 @@ button:active:not(:disabled), .chk:active, .embed-toggle:active, .brand:active, 
 }
 .more:hover { border-color: var(--accent); }
 .pop-note { margin: 6px 0 12px; color: var(--muted); font-size: var(--size-body); }
-/* 지난밤 한눈에: one row per new match, above the cards */
-.digest { list-style: none; margin: 4px 0 22px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); column-gap: 28px; border-top: 1px solid var(--line); }
-.digest li { min-width: 0; border-bottom: 1px solid var(--line); }
-.digest:not(.all) .extra { display: none; }
-.dg { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 6px; border: 0; background: none; color: var(--text); text-align: left; }
-.dg:hover { background: var(--panel); }
-.dg .sf-dot { flex: none; margin: 0; }
-.dg-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.dg-where, .dg-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dg-where { color: var(--muted); font-size: var(--size-meta); }
-.dg-who { font: 700 var(--size-title)/1.2 var(--font-cond); }
-.dg-meta { flex: none; display: grid; justify-items: end; gap: 2px; color: var(--muted); font-size: var(--size-meta); font-variant-numeric: tabular-nums; }
-.dg-all { display: block; margin: -14px 0 18px; }
 .focus { margin-bottom: 8px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
 .focus .grid { grid-template-columns: minmax(0, 560px); }
 
