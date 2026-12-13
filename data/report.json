@@ -1,32 +1,32 @@
 {
- "generated": "2026-12-12T19:04:32Z",
+ "generated": "2026-12-13T07:03:41Z",
  "per_channel": {
   "ao": {
-   "excluded-word": 2149,
-   "no-match": 897,
-   "ok": 4872,
-   "too-old": 193,
+   "excluded-word": 2150,
+   "no-match": 896,
+   "ok": 4871,
+   "too-old": 194,
    "too-short": 333,
    "vs-unresolved": 2
   },
   "ena": {
    "excluded-word": 142,
-   "no-match": 10,
-   "not-tennis": 910,
-   "ok": 18,
+   "no-match": 11,
+   "not-tennis": 895,
+   "ok": 32,
    "vs-unresolved": 1
   },
   "rg": {
-   "excluded-word": 463,
-   "no-match": 242,
-   "ok": 542,
+   "excluded-word": 473,
+   "no-match": 235,
+   "ok": 539,
    "too-old": 19,
    "too-short": 217
   },
   "tennistv": {
-   "excluded-word": 270,
-   "no-match": 658,
-   "ok": 5471,
+   "excluded-word": 285,
+   "no-match": 656,
+   "ok": 5459,
    "too-old": 102,
    "too-short": 58,
    "vs-unresolved": 8
@@ -34,7 +34,7 @@
   "tvn": {
    "excluded-word": 149,
    "no-match": 98,
-   "not-tennis": 4893,
+   "not-tennis": 4903,
    "ok": 1470,
    "too-short": 15,
    "vs-unresolved": 65
@@ -56,9 +56,9 @@
    "vs-unresolved": 1
   },
   "wta": {
-   "excluded-word": 52,
+   "excluded-word": 53,
    "no-match": 371,
-   "ok": 4803,
+   "ok": 4802,
    "too-short": 20,
    "vs-unresolved": 1
   }
@@ -270,8 +270,6 @@
   "Guy Sasson",
   "Hach Verdugo",
   "Hady Habib",
-  "Hana Madlikova",
-  "Hana Mandlikov",
   "Hana Mandlikova",
   "Hanna Chang",
   "Hannah Klugman",
@@ -468,7 +466,6 @@
   "Moez Echargui",
   "Mona Barthel",
   "Monica Seles",
-  "More Feature",
   "Moreno De Alboran",
   "Murkel Dellien",
   "Murphy Cassone",
@@ -3653,11 +3650,6 @@
     "why": "no-match"
    },
    {
-    "id": "wxSmj-pEKFY",
-    "t": "Alcaraz's \"Double Sunshine\"; Murray On His Brutal Djokovic Matches & More!  | Miami 2024 Media Day",
-    "why": "no-match"
-   },
-   {
     "id": "O4l_nnN2LFE",
     "t": "Novak Djokovic's Run To FIRST Masters 1000 Title In Miami 2007",
     "why": "no-match"
@@ -3845,6 +3837,11 @@
    {
     "id": "tS1xBpDUHVM",
     "t": "When ATP Players Went GOD MODE in 2025 Season 🤯",
+    "why": "no-match"
+   },
+   {
+    "id": "N7jONqKN-3c",
+    "t": "*Endless* Ball Bouncing, Alcaraz The Samurai, & Umpire Voice Cracks 😆 | Weird Tennis Vol. 7",
     "why": "no-match"
    }
   ],
@@ -8314,11 +8311,6 @@
     "why": "no-match"
    },
    {
-    "id": "udY6K_tGma4",
-    "t": "Media day ASMR-G Bloopers | Roland-Garros 2024",
-    "why": "no-match"
-   },
-   {
     "id": "omk1uQ_R6CU",
     "t": "En immersion avec LittleBigWhale Roland-Garros eSeries by Renault 2024 | Roland-Garros 2024",
     "why": "no-match"
@@ -8329,38 +8321,13 @@
     "why": "no-match"
    },
    {
-    "id": "O4ZiItGW5Kc",
-    "t": "Media day ASMR-G #3 | Roland-Garros 2024",
-    "why": "no-match"
-   },
-   {
-    "id": "noJCOjgEQP8",
-    "t": "Media day Ready Bounce #3 | Roland-Garros 2024",
-    "why": "no-match"
-   },
-   {
-    "id": "Xnn9MvmkHcY",
-    "t": "Media day ASMR-G #2 | Roland-Garros 2024",
-    "why": "no-match"
-   },
-   {
     "id": "W9q5uyNrwUI",
     "t": "ISDIN x Roland-Garros 2024",
     "why": "no-match"
    },
    {
-    "id": "JI1Qu1cisUw",
-    "t": "Media day Ready Bounce #2 | Roland-Garros 2024",
-    "why": "no-match"
-   },
-   {
     "id": "PrAwknBkgfw",
     "t": "Finale des RG eSeries by Renault 2024  | Roland-Garros 2024",
-    "why": "no-match"
-   },
-   {
-    "id": "BFcd6d6ZtW0",
-    "t": "Media day ASMR-G #1 | Roland-Garros 2024",
     "why": "no-match"
    },
    {
@@ -8776,11 +8743,6 @@
    {
     "id": "FXUPF22wh0E",
     "t": "PSG players at Roland-Garros to celebrate their second Champions League trophy | Roland-Garros 2026",
-    "why": "no-match"
-   },
-   {
-    "id": "LtCRylUP1AA",
-    "t": "Roland-Garros Home Court | Media day Roland-Garros 2026",
     "why": "no-match"
    },
    {
@@ -13752,8 +13714,13 @@
     "why": "no-match"
    },
    {
+    "id": "DgSp-UIA_6s",
+    "t": "[2026 데이비스컵 FINALS] 이탈리아 홈 경기에서 권순우한테 진 코볼리ㅠㅠ #DavisCup",
+    "why": "no-match"
+   },
+   {
     "id": "Z_NG5P94cjU",
-    "t": "[2026 데이비스컵 FINALS] 대한민국 테니스 붐은 온다⭐️ 세계 7위 꺾은 권순우 레전드 경기🇰🇷 #DavisCup",
+    "t": "[2026 데이비스컵 FINALS] 대한민국 테니스 붐은 온다⭐️ 세계 7위 꺾은 권순우 레전드 경기🇰🇷 #DavisCup",
     "why": "no-match"
    },
    {
