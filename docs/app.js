@@ -502,49 +502,68 @@ const SHARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" 
 const STOP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const BOOKMARK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>';
 
-// group: number of videos of the same match, for the card that stands for them
-function card(v, { cls = '', attrs = '', group = 0 } = {}) {
+// slim: a card inside a same-match rail (the match header above it carries tournament, round and players)
+function card(v, { cls = '', attrs = '', slim = false } = {}) {
   const tn = ribbonName(v);
   const rd = v.rd ? ROUND_LABEL[v.rd] || v.rd : '';
   const sf = surfaceOf(v);
+  const ko = KO_CH.includes(v.ch);
+  const chName = CH[v.ch] || v.ch || '';
   const tags = [];
-  if (NEW.has(v.id)) tags.push('<span class="tag new">새 영상</span>');
+  tags.push(`<span class="tag ch${ko ? ' ch-ko' : ''}"${chName ? ` title="${esc(chName)}"` : ''}>${ko ? '한국어 중계' : esc(chName)}</span>`);
   if (isEpic(v)) tags.push('<span class="tag epic">🔥 명승부</span>');
-  if (WATCHED.has(v.id)) tags.push('<span class="tag watched">시청함</span>');
-  tags.push(`<span class="tag ch">${esc(CH[v.ch] || v.ch)}</span>`);
-  const ev = evTag(v);
-  if (ev) tags.push(`<span class="tag">${esc(ev)}</span>`);
+  if (NEW.has(v.id)) tags.push('<span class="tag new">새 영상</span>');
   if (v.full) tags.push('<span class="tag full">풀매치</span>');
+  if (WATCHED.has(v.id)) tags.push('<span class="tag watched">시청함</span>');
+  if (!slim) {
+    const ev = evTag(v);
+    if (ev) tags.push(`<span class="tag">${esc(ev)}</span>`);
+  }
   const id = esc(v.id);
   const saved = LATER.has(v.id);
   const watchedCls = WATCHED.has(v.id) ? ' is-watched' : '';
   // phones hand the video to the YouTube app; computers open YouTube in a new tab
   const out = IS_MOBILE ? '' : ' target="_blank" rel="noopener"';
   const appLabel = IS_MOBILE ? 'YouTube 앱으로 보기' : 'YouTube에서 보기';
-  return `<article class="card s-${sf}${watchedCls}${cls}" data-id="${id}"${attrs}>
-  <div class="rb"><span class="tn">${esc(tn)}</span>${rd ? `<span class="rd">${esc(rd)}</span>` : ''}${SURFACE_KO[sf] ? `<span class="sr-only">${SURFACE_KO[sf]}</span>` : ''}<time datetime="${esc(v.at)}" title="${esc(fmtFull(v.at))} 업로드">${esc(fmtWhen(v.at))}</time></div>
-  <h3 class="pl">${playersLine(v)}</h3>
-  <div class="media">
-    <a class="thumb" href="${esc(appUrl(v.id))}" data-app="${id}"${out} aria-label="영상 보기: ${esc(matchLabel(v) || v.t)}"><img loading="lazy" decoding="async" width="480" height="360" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""></a>
-    <div class="tags">${tags.join('')}</div>
-    ${v.vw != null || v.dur ? `<div class="stats">${v.vw != null ? `<span class="vw"><span class="sr-only">조회수 </span>${EYE_ICON}${fmtViews(v.vw)}</span>` : ''}${v.dur ? `<span class="dur"><span class="sr-only">길이 </span>${fmtDur(v.dur)}</span>` : ''}</div>` : ''}
-    ${group ? `<span class="mg-count" aria-hidden="true">${STACK_ICON}${group}</span>` : ''}
-    <span class="play" aria-hidden="true">${PLAY_ICON}</span>
-  </div>
-  <div class="foot">
-    <a class="yt" href="${webUrl(v.id)}" target="_blank" rel="noopener" tabindex="-1">${esc(v.t)}</a>
-    <span class="play-nav">
+  const stats = [];
+  if (!slim && v.vw != null) stats.push(`<span class="vw"><span class="sr-only">조회수 </span>${EYE_ICON}${fmtViews(v.vw)}</span>`);
+  if (v.dur) stats.push(`<span class="dur"><span class="sr-only">길이 </span>${fmtDur(v.dur)}</span>`);
+  const playNav = `<span class="play-nav">
       <button type="button" data-playstep="-1">‹ 이전</button>
       <button type="button" data-playstep="1">다음 ›</button>
-    </span>
-    <span class="acts">
+    </span>`;
+  const acts = `<span class="acts">
       <button type="button" class="act stop" data-stop>${STOP_ICON}<span>닫기</span></button>
       <button type="button" class="act${saved ? ' on' : ''}" data-later="${id}" aria-pressed="${saved}" aria-label="${saved ? '북마크 영상 해제' : '북마크 영상 저장'}" title="${saved ? '북마크 영상 해제' : '북마크 영상 저장'}">${BOOKMARK_ICON}</button>
       <button type="button" class="act" data-sharev="${id}" aria-label="이 영상 공유" title="이 영상 공유">${SHARE_ICON}</button>
       <a class="act ytb" href="${esc(appUrl(v.id))}" data-app="${id}"${out} aria-label="${appLabel}" title="${appLabel}">${YT_ICON}</a>
-    </span>
-  </div>
-  ${group ? `<button type="button" class="mg-open" data-mgopen aria-expanded="false">같은 경기 영상 ${group}개${chevron('M6 9.5l6 6 6-6')}</button>` : ''}
+    </span>`;
+  const media = `<div class="media">
+    <a class="thumb" href="${esc(appUrl(v.id))}" data-app="${id}"${out} aria-label="영상 보기: ${esc(matchLabel(v) || v.t)}"><img loading="lazy" decoding="async" width="480" height="360" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""></a>
+    <div class="tags">${tags.join('')}</div>
+    ${stats.length ? `<div class="stats">${stats.join('')}</div>` : ''}
+    <span class="play" aria-hidden="true">${PLAY_ICON}</span>
+  </div>`;
+  const body = slim
+    ? `<div class="rc-body">
+    <a class="yt rc-title" href="${webUrl(v.id)}" target="_blank" rel="noopener" tabindex="-1">${esc(v.t)}</a>
+    <div class="rc-meta">
+      <time datetime="${esc(v.at)}" title="${esc(fmtFull(v.at))} 업로드">${esc(fmtWhen(v.at))}</time>
+      ${v.vw != null ? `<span aria-hidden="true">·</span><span>조회 ${fmtViews(v.vw)}</span>` : ''}
+    </div>
+    <div class="rc-foot">${playNav}${acts}</div>
+  </div>`
+    : `<div class="foot">
+    <a class="yt" href="${webUrl(v.id)}" target="_blank" rel="noopener" tabindex="-1">${esc(v.t)}</a>
+    ${playNav}
+    ${acts}
+  </div>`;
+  const head = slim ? '' : `<div class="rb"><span class="tn">${esc(tn)}</span>${rd ? `<span class="rd">${esc(rd)}</span>` : ''}${SURFACE_KO[sf] ? `<span class="sr-only">${SURFACE_KO[sf]}</span>` : ''}<time datetime="${esc(v.at)}" title="${esc(fmtFull(v.at))} 업로드">${esc(fmtWhen(v.at))}</time></div>
+  <h3 class="pl">${playersLine(v)}</h3>`;
+  return `<article class="card s-${sf}${watchedCls}${slim ? ' rail' : ''}${cls}" data-id="${id}"${attrs}>
+  ${head}
+  ${media}
+  ${body}
 </article>`;
 }
 
@@ -584,37 +603,85 @@ function groupItems(list, { byViews = false, byDate = false } = {}) {
   return items;
 }
 const videoCount = (items) => items.reduce((n, vs) => n + vs.length, 0);
+function matchTitle(v) {
+  if (v.k === 't') return 'Top Plays';
+  if (v.mu) return (v.a || []).map((x) => P[x]?.s).filter(Boolean).join(', ') || v.t;
+  const l = sideText(v.a, v.xa), r = sideText(v.b, v.xb);
+  return l && r ? `${l} vs ${r}` : (l || r || ribbonName(v));
+}
 function matchGroup(vs) {
   const n = vs.length;
+  const v0 = vs[0];
+  const t = v0.tn && T[v0.tn];
+  const tnBadge = t
+    ? `<span class="ms-badge">${esc(t.n)}${v0.yr ? ` ${esc(String(v0.yr))}` : ''}</span>`
+    : `<span class="ms-badge">${esc(v0.k === 't' ? 'Top Plays' : '기타 경기')}</span>`;
+  const rdBadge = v0.rd ? `<span class="ms-badge rd">${esc(ROUND_LABEL[v0.rd] || v0.rd)}</span>` : '';
   const slides = vs.map((v, i) => card(v, {
-    cls: i ? ' slide' : ' slide rep is-active',
+    cls: ` slide${i ? '' : ' is-active'}`,
     attrs: ` aria-roledescription="slide" aria-label="${i + 1} / ${n}"`,
-    group: i ? 0 : n,
+    slim: true,
   })).join('');
-  const dots = vs.map((_, i) => `<button type="button" class="mg-dot${i ? '' : ' on'}" data-mgdot="${i}" aria-label="${i + 1}번째 영상"${i ? '' : ' aria-current="true"'}></button>`).join('');
-  return `<div class="mgroup" data-ids="${esc(vs.map((v) => v.id).join(','))}" role="group" aria-roledescription="carousel" aria-label="같은 경기 영상 ${n}개">
+  const dots = vs.map((_, i) => `<button type="button" class="mg-dot${i ? '' : ' on'}" data-mgdot="${i}" aria-label="${i + 1}번 영상 보기" title="${i + 1}번 영상"${i ? '' : ' aria-current="true"'}>${i + 1}</button>`).join('');
+  return `<section class="mgroup" data-ids="${esc(vs.map((v) => v.id).join(','))}" role="group" aria-roledescription="carousel" aria-label="같은 경기 영상 ${n}개">
+  <header class="ms-head">
+    <div class="ms-top">
+      <div class="ms-badges">${tnBadge}${rdBadge}</div>
+      <span class="mg-counter" aria-live="polite">1 / ${n}</span>
+    </div>
+    <h3 class="ms-title">${esc(matchTitle(v0))}</h3>
+  </header>
   <div class="mg-track">${slides}</div>
   <div class="mg-nav">
     <button type="button" class="mg-arrow" data-mgstep="-1" aria-label="이전 영상" disabled>${chevron('M15 5l-7 7 7 7')}</button>
-    <div class="mg-dots">${dots}</div>
+    <div class="mg-dots" role="group" aria-label="영상 선택">${dots}</div>
     <button type="button" class="mg-arrow" data-mgstep="1" aria-label="다음 영상">${chevron('M9 5l7 7-7 7')}</button>
   </div>
-</div>`;
+</section>`;
 }
 const gridItem = (vs) => (vs.length > 1 ? matchGroup(vs) : card(vs[0]));
 const matchOf = (v) => (v._g ? VIDEOS.filter((x) => x._g === v._g) : [v]);
 
-// phone carousel: the card in front lines up with the single cards; the next one peeks in at the right
+// swipe rail (all screen sizes): one card sits at the left edge, snap scrolling brings the next one
 const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function applyRail(group, at) {
+  const track = group.querySelector('.mg-track');
+  const slides = [...track.children];
+  if (!slides.length) return;
+  at = Math.max(0, Math.min(slides.length - 1, at));
+  group.dataset.i = at;
+  slides.forEach((s, i) => s.classList.toggle('is-active', i === at));
+  group.querySelectorAll('.mg-dot').forEach((d, i) => {
+    d.classList.toggle('on', i === at);
+    if (i === at) d.setAttribute('aria-current', 'true');
+    else d.removeAttribute('aria-current');
+  });
+  const counter = group.querySelector('.mg-counter');
+  if (counter) counter.textContent = `${at + 1} / ${slides.length}`;
+  const [prev, next] = group.querySelectorAll('[data-mgstep]');
+  if (prev) prev.disabled = at === 0;
+  if (next) next.disabled = at === slides.length - 1;
+  if (S.playing && group.contains(S.playing) && !slides[at].contains(S.playing)) stopPlaying();
+}
 function mgGo(group, i, behavior = 'smooth') {
   const track = group.querySelector('.mg-track');
-  const s = track.children[Math.max(0, Math.min(track.children.length - 1, i))];
+  const slides = [...track.children];
+  if (!slides.length) return;
+  const idx = Math.max(0, Math.min(slides.length - 1, i));
+  const s = slides[idx];
   const pad = parseFloat(getComputedStyle(track).scrollPaddingLeft) || 0;
-  track.scrollTo({ left: s.offsetLeft - pad, behavior });
+  const max = Math.max(0, track.scrollWidth - track.clientWidth);
+  const left = Math.max(0, Math.min(max, s.offsetLeft - pad));
+  // a dot tap sets the card right away even when the rail is too wide to put it at the left edge
+  group._mgTarget = idx;
+  clearTimeout(group._mgTimer);
+  group._mgTimer = setTimeout(() => { group._mgTarget = null; }, behavior === 'smooth' ? 500 : 90);
+  applyRail(group, idx);
+  track.scrollTo({ left, behavior });
 }
 // after the screen changed size (rotation, leaving fullscreen) keep the same card in front
 function mgRecenter() {
-  if (isFullscreen() || !PHONE_MQ.matches) return;
+  if (isFullscreen()) return;
   for (const g of document.querySelectorAll('#view .mgroup')) {
     const w = g.querySelector('.mg-track').clientWidth;
     if (g.dataset.w && Number(g.dataset.w) !== w) {
@@ -625,13 +692,14 @@ function mgRecenter() {
 }
 function mgSync(group) {
   // a video going fullscreen resizes the page and moves the track: that is not a swipe to another card
-  if (isFullscreen() || !PHONE_MQ.matches) return;
+  if (isFullscreen()) return;
   const track = group.querySelector('.mg-track');
   if (group.dataset.w && Number(group.dataset.w) !== track.clientWidth) {
     group.dataset.w = track.clientWidth;
     mgGo(group, Number(group.dataset.i || 0), 'auto');
     return;
   }
+  if (group._mgTarget != null) return; // programmatic jump from a dot / arrow
   group.dataset.w = track.clientWidth;
   const slides = [...track.children];
   const pad = parseFloat(getComputedStyle(track).scrollPaddingLeft) || 0;
@@ -641,72 +709,11 @@ function mgSync(group) {
     const d = Math.abs(s.offsetLeft - edge);
     if (d < best) [best, at] = [d, i];
   });
-  // the last card can't reach the left edge: at the end of the track it is the one in front
-  if (track.scrollLeft + track.clientWidth >= track.scrollWidth - 2) at = slides.length - 1;
+  // the last card on a phone nearly fills the track: at the end of the track it is the one in front
+  const last = slides[slides.length - 1];
+  if (last && track.scrollLeft + track.clientWidth >= track.scrollWidth - 2 && Math.abs(last.offsetLeft - edge) <= 40) at = slides.length - 1;
   if (Number(group.dataset.i || 0) === at) return;
-  group.dataset.i = at;
-  slides.forEach((s, i) => s.classList.toggle('is-active', i === at));
-  group.querySelectorAll('.mg-dot').forEach((d, i) => {
-    d.classList.toggle('on', i === at);
-    if (i === at) d.setAttribute('aria-current', 'true');
-    else d.removeAttribute('aria-current');
-  });
-  const [prev, next] = group.querySelectorAll('[data-mgstep]');
-  prev.disabled = at === 0;
-  next.disabled = at === slides.length - 1;
-  if (S.playing && group.contains(S.playing) && !slides[at].contains(S.playing)) stopPlaying();
-}
-
-// wider screens: the fold-out row
-let DRAWER = null;
-function closeDrawer() {
-  if (!DRAWER) return;
-  const { el, group } = DRAWER;
-  if (S.playing && el.contains(S.playing)) stopPlaying();
-  el.remove();
-  group.classList.remove('open');
-  group.querySelector('[data-mgopen]')?.setAttribute('aria-expanded', 'false');
-  DRAWER = null;
-}
-function placeDrawer() {
-  // never move the row while one of its videos is fullscreen: moving an iframe reloads it
-  if (!DRAWER || isFullscreen()) return;
-  const { el, group } = DRAWER;
-  if (!group.isConnected) return closeDrawer();
-  el.style.setProperty('--mini', `${Math.round(group.offsetWidth * 0.8)}px`);
-  // it goes after the last item on the same row as the group (measured as if the row were not there)
-  el.style.display = 'none';
-  let last = group;
-  for (let n = group.nextElementSibling; n; n = n.nextElementSibling) {
-    if (n === el) continue;
-    if (n.offsetTop !== group.offsetTop) break;
-    last = n;
-  }
-  el.style.display = '';
-  if (last.nextElementSibling !== el) {
-    if (S.playing && el.contains(S.playing)) stopPlaying();
-    last.after(el);
-  }
-  const g = group.parentElement.getBoundingClientRect(), c = group.getBoundingClientRect();
-  el.style.setProperty('--caret', `${Math.round(c.left + c.width / 2 - g.left)}px`);
-}
-function toggleDrawer(group) {
-  const same = DRAWER?.group === group;
-  closeDrawer();
-  if (same) return;
-  const vs = group.dataset.ids.split(',').map((id) => BY_ID.get(id)).filter(Boolean);
-  const el = document.createElement('section');
-  el.className = 'mg-drawer';
-  el.setAttribute('aria-label', `같은 경기 영상 ${vs.length}개`);
-  el.innerHTML = `<div class="mg-head"><b>같은 경기 영상 ${vs.length}개</b><span>${esc(matchLabel(vs[0]))}</span>
-    <button type="button" class="mg-close" data-mgclose aria-label="접기" title="접기">${chevron('M6 14.5l6-6 6 6')}</button></div>
-    <div class="mg-list">${vs.map((v) => card(v, { cls: ' mini' })).join('')}</div>`;
-  DRAWER = { el, group };
-  group.classList.add('open');
-  group.querySelector('[data-mgopen]').setAttribute('aria-expanded', 'true');
-  placeDrawer();
-  const r = el.getBoundingClientRect();
-  if (r.bottom > innerHeight) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  applyRail(group, at);
 }
 
 /* ------------------------------------------------------------ grids, sections, paging */
@@ -1076,7 +1083,6 @@ function announce() {
 }
 function render() {
   stopPlaying();
-  closeDrawer();
   renderChrome();
   S.stale = false;
   const view = $('#view');
@@ -1124,7 +1130,6 @@ function loadMore() {
   const next = PAGED.items.slice(S.limit, S.limit + PAGE);
   S.limit += PAGE;
   g.insertAdjacentHTML('beforeend', renderItems(next, PAGED));
-  placeDrawer();
   if (PAGED.items.length > S.limit) {
     btn.textContent = moreLabel(videoCount(PAGED.items.slice(S.limit)));
     if (S.limit >= PAGE * AUTO_PAGES) moreObserver?.disconnect();
@@ -1137,8 +1142,22 @@ function loadMore() {
 
 /* ------------------------------------------------------------ update chip + panel */
 const isStale = () => S.meta && Date.now() - Date.parse(S.meta.updated) > STALE_HOURS * 3600e3;
+// Last Update YYYY-MM-DD HH:mm KST (the last collection run, or the newest video if meta has no time)
+function fmtKstStamp(iso) {
+  const p = kstParts(iso, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+}
+function renderLastUpdate() {
+  const el = $('#last-update');
+  if (!el) return;
+  let iso = S.meta?.updated || '';
+  if (!iso) for (const v of VIDEOS) if (v.at && (!iso || v.at > iso)) iso = v.at;
+  el.textContent = iso ? `${fmtKstStamp(iso)} KST` : '—';
+  el.title = iso ? '마지막 업데이트 시각 (한국 시간)' : '';
+}
 function renderUpdateChip() {
   const m = S.meta;
+  renderLastUpdate();
   const el = $('#update-text');
   const chip = $('#update-chip');
   if (!m) {
@@ -1222,8 +1241,10 @@ function revealCard(id) {
     }
     const g = el.closest('.mgroup');
     let target = el;
-    if (g && PHONE_MQ.matches) mgGo(g, [...el.parentElement.children].indexOf(el), 'auto');
-    else if (g) target = g;
+    if (g) {
+      mgGo(g, [...el.parentElement.children].indexOf(el), 'auto');
+      target = g;
+    }
     scrollToEl(target, { block: 'center' });
     target.classList.remove('flash');
     void target.offsetWidth;
@@ -1241,10 +1262,7 @@ function stopPlaying() {
     S.playing.innerHTML = S.playing.dataset.html;
     S.playing.classList.remove('playing', 'loading');
   }
-  if (S.playing) {
-    S.playing.closest('.card')?.classList.remove('is-playing');
-    S.playing.closest('.mgroup')?.classList.remove('has-playing');
-  }
+  if (S.playing) S.playing.closest('.card')?.classList.remove('is-playing');
   S.playing = null;
 }
 function markWatched(id) {
@@ -1265,10 +1283,8 @@ function play(media) {
   markWatched(id);
   media.dataset.html = media.innerHTML;
   media.classList.add('playing', 'loading');
-  // a carousel card that is playing stays shown even if the layout flips (phone turned sideways for fullscreen)
   cardEl.classList.add('is-playing');
-  media.closest('.mgroup')?.classList.add('has-playing');
-  const cards = [...document.querySelectorAll('#view .card')].filter((c) => !c.closest('.mgroup') || c.classList.contains('rep') || c.classList.contains('is-playing'));
+  const cards = [...document.querySelectorAll('#view .card')];
   const idx = cards.indexOf(cardEl);
   const prevBtn = cardEl.querySelector('[data-playstep="-1"]');
   const nextBtn = cardEl.querySelector('[data-playstep="1"]');
@@ -1398,7 +1414,13 @@ async function sendReport(form) {
 function bindReport() {
   const dlg = $('#report');
   $('#report-btn').hidden = !FEEDBACK.action;
+  const bugToggle = $('#bug-toggle');
+  if (bugToggle) bugToggle.hidden = !FEEDBACK.action;
   $('#report-btn').addEventListener('click', openReport);
+  bugToggle?.addEventListener('click', () => {
+    closePopover();
+    openReport();
+  });
   dlg.addEventListener('click', (e) => {
     if (e.target === dlg || e.target.closest('[data-close]')) closeReport(); // 바깥 영역 · 닫기 버튼
   });
@@ -1421,6 +1443,7 @@ let kakaoLoading = null;
 let toastTimer = null;
 let SHARE_FOR = null; // a video id when a card's share button opened the menu; null for the page
 let SHARE_TRIGGER = null;
+let OPEN_POPOVER = null; // { menu, trigger } — the dark popover currently open (share or menu)
 
 function shareContext() {
   if (S.view === 'tournaments' && S.tn) {
@@ -1539,14 +1562,8 @@ async function shareTo(kind) {
     await nativeShare(d);
   }
 }
-// the menu sits under the button that opened it; on phones it is a sheet at the bottom, in thumb reach
-function placeShareMenu(trigger) {
-  const menu = $('#share-menu');
-  menu.classList.toggle('sheet', PHONE_MQ.matches);
-  if (PHONE_MQ.matches) {
-    menu.style.left = menu.style.top = '';
-    return;
-  }
+// the popover sits under the button that opened it, kept inside the screen
+function placePopover(menu, trigger) {
   const r = trigger.getBoundingClientRect();
   const w = menu.offsetWidth, h = menu.offsetHeight;
   const left = Math.min(Math.max(8, r.right - w), innerWidth - w - 8);
@@ -1555,28 +1572,50 @@ function placeShareMenu(trigger) {
   menu.style.left = `${Math.round(left)}px`;
   menu.style.top = `${Math.round(top)}px`;
 }
-function toggleShareMenu(force, trigger = $('#share-btn'), vid = null) {
-  const menu = $('#share-menu');
-  const open = force ?? (menu.hidden || SHARE_TRIGGER !== trigger);
-  if (SHARE_TRIGGER && SHARE_TRIGGER !== trigger) SHARE_TRIGGER.setAttribute('aria-expanded', 'false');
-  menu.hidden = !open;
-  if (!open) {
-    SHARE_TRIGGER?.setAttribute('aria-expanded', 'false');
-    return;
-  }
-  SHARE_FOR = vid;
-  SHARE_TRIGGER = trigger;
-  trigger.setAttribute('aria-expanded', 'true');
-  const { ctx } = shareData();
-  $('#share-what').textContent = ctx ? ` · ${ctx}` : '';
-  placeShareMenu(trigger);
-  loadKakao();
+function openPopover(menu, trigger) {
+  if (OPEN_POPOVER) closePopover();
+  menu.hidden = false;
+  trigger?.setAttribute('aria-expanded', 'true');
+  OPEN_POPOVER = { menu, trigger };
+  placePopover(menu, trigger);
   menu.querySelector('button:not([hidden])')?.focus({ preventScroll: true });
 }
+function closePopover({ refocus = false } = {}) {
+  if (!OPEN_POPOVER) return;
+  const { menu, trigger } = OPEN_POPOVER;
+  OPEN_POPOVER = null;
+  menu.hidden = true;
+  trigger?.setAttribute('aria-expanded', 'false');
+  if (refocus && trigger?.isConnected) trigger.focus({ preventScroll: true });
+}
+function toggleShareMenu(force, trigger = $('#share-btn'), vid = null) {
+  const menu = $('#share-menu');
+  const isOpen = OPEN_POPOVER?.menu === menu && SHARE_TRIGGER === trigger;
+  const open = force ?? !isOpen;
+  if (!open) {
+    if (isOpen) closePopover({ refocus: true });
+    return;
+  }
+  if (OPEN_POPOVER) closePopover();
+  SHARE_FOR = vid;
+  SHARE_TRIGGER = trigger;
+  const { ctx } = shareData();
+  $('#share-what').textContent = ctx ? ` · ${ctx}` : '';
+  loadKakao();
+  openPopover(menu, trigger);
+}
 function closeShareMenu({ refocus = false } = {}) {
-  if ($('#share-menu').hidden) return;
-  toggleShareMenu(false);
-  if (refocus && SHARE_TRIGGER?.isConnected) SHARE_TRIGGER.focus({ preventScroll: true });
+  if (OPEN_POPOVER?.menu === $('#share-menu')) closePopover({ refocus });
+}
+function toggleMoreMenu(force, trigger = $('#more-btn')) {
+  const menu = $('#more-menu');
+  const isOpen = OPEN_POPOVER?.menu === menu;
+  const open = force ?? !isOpen;
+  if (!open) {
+    if (isOpen) closePopover({ refocus: true });
+    return;
+  }
+  openPopover(menu, trigger);
 }
 function bindShare() {
   $('[data-share="sms"]').hidden = !IS_MOBILE;
@@ -1586,22 +1625,26 @@ function bindShare() {
     const b = e.target.closest('[data-share]');
     if (!b) return;
     const kind = b.dataset.share;
-    closeShareMenu({ refocus: true });
+    closeShareMenu();
     shareTo(kind);
   });
-  $('#share-menu').addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    e.preventDefault();
-    const items = [...$('#share-menu').querySelectorAll('button:not([hidden])')];
-    const i = items.indexOf(document.activeElement);
-    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
-  });
+  $('#more-btn').addEventListener('click', (e) => toggleMoreMenu(undefined, e.currentTarget));
+  for (const menu of [$('#share-menu'), $('#more-menu')]) {
+    menu.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const items = [...menu.querySelectorAll('button:not([hidden])')];
+      const i = items.indexOf(document.activeElement);
+      items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+    });
+  }
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('#share-menu, #share-btn, [data-sharev]')) closeShareMenu();
+    if (!OPEN_POPOVER) return;
+    if (e.target.closest('.popover-menu, #share-btn, #more-btn, [data-sharev]')) return;
+    closePopover();
   });
-  addEventListener('scroll', () => {
-    if (!$('#share-menu').hidden && !PHONE_MQ.matches) closeShareMenu();
-  }, { passive: true });
+  addEventListener('scroll', () => { if (OPEN_POPOVER) closePopover(); }, { passive: true });
+  addEventListener('resize', () => { if (OPEN_POPOVER) closePopover(); });
 }
 
 /* ------------------------------------------------------------ lists */
@@ -1625,14 +1668,203 @@ function fillLists() {
 /* ------------------------------------------------------------ theme */
 function syncThemeButton() {
   const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-  $('#theme-toggle').setAttribute('aria-label', dark ? '라이트 모드로 바꾸기' : '다크 모드로 바꾸기');
-  $('#theme-toggle').title = dark ? '라이트 모드로 바꾸기' : '다크 모드로 바꾸기';
+  const label = dark ? '라이트 모드로 전환' : '다크 모드로 전환';
+  const btn = $('#theme-toggle');
+  if (!btn) return;
+  const text = $('#theme-toggle-label');
+  if (text) text.textContent = label;
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
 }
 function setTheme(next, save) {
   document.documentElement.setAttribute('data-theme', next);
-  document.querySelector('meta[name="theme-color"]').setAttribute('content', next === 'dark' ? '#080b12' : '#f2f4f8');
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', next === 'dark' ? '#070914' : '#141833');
   if (save) try { localStorage.setItem('theme', next); } catch (err) { /* private mode */ }
   syncThemeButton();
+}
+
+/* ------------------------------------------------------------ menu settings: embed, push, install */
+const INSTALL_HIDDEN_KEY = 'ttv:installBannerHidden';
+const INSTALLED_KEY = 'ttv:installed';
+const PUSH_KEY = 'ttv:push';
+function syncEmbedUI() {
+  $('#embed-toggle-btn')?.setAttribute('aria-checked', String(document.body.classList.contains('embed')));
+}
+function setEmbed(on, save = true) {
+  document.body.classList.toggle('embed', on);
+  if (save) try { localStorage.setItem('embed', on ? '1' : '0'); } catch (err) { /* private mode */ }
+  if (!on) stopPlaying();
+  syncEmbedUI();
+  if (on && save) {
+    let hinted = '';
+    try { hinted = localStorage.getItem('embedHint') || ''; } catch (err) { /* private mode */ }
+    if (!hinted) {
+      toast('이제 썸네일을 누르면 이 페이지에서 바로 재생돼요');
+      try { localStorage.setItem('embedHint', '1'); } catch (err) { /* private mode */ }
+    }
+  }
+}
+function pushOn() {
+  if (!('Notification' in window)) return false;
+  try { return Notification.permission === 'granted' && localStorage.getItem(PUSH_KEY) === '1'; } catch (err) { return false; }
+}
+function syncPushUI() {
+  $('#push-toggle')?.setAttribute('aria-checked', String(pushOn()));
+}
+async function showLocalNotification(title, body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+  try {
+    if (navigator.serviceWorker) {
+      const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(() => r(null), 1500))]);
+      if (reg?.showNotification) {
+        await reg.showNotification(title, { body, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'ttv-new', data: { url: '/' } });
+        return true;
+      }
+    }
+    new Notification(title, { body, icon: '/icons/icon-192.png' });
+    return true;
+  } catch (err) { return false; }
+}
+async function togglePush() {
+  const btn = $('#push-toggle');
+  if (pushOn()) {
+    try { localStorage.setItem(PUSH_KEY, '0'); } catch (err) { /* private mode */ }
+    syncPushUI();
+    toast('새 영상 푸시알림을 껐어요');
+    return;
+  }
+  if (!('Notification' in window)) { toast('이 브라우저는 알림을 지원하지 않아요'); return; }
+  if (IS_IOS && !isStandalone()) { toast('iPhone은 홈 화면에 앱으로 설치한 뒤에 알림을 켤 수 있어요'); return; }
+  let perm = Notification.permission;
+  if (perm === 'default') {
+    btn?.setAttribute('aria-busy', 'true');
+    try { perm = await Notification.requestPermission(); } catch (err) { perm = 'denied'; }
+    btn?.removeAttribute('aria-busy');
+  }
+  if (perm !== 'granted') {
+    toast(perm === 'denied' ? '알림 권한이 차단되어 있어요. 브라우저 설정에서 허용으로 바꿔 주세요' : '알림 권한이 허용되지 않아 켜지 못했어요');
+    syncPushUI();
+    return;
+  }
+  try { localStorage.setItem(PUSH_KEY, '1'); } catch (err) { /* private mode */ }
+  syncPushUI();
+  toast('새 영상 알림을 켰어요. 사이트를 열었을 때 새 영상이 있으면 브라우저 알림으로 알려드려요');
+}
+// a static page has no push server: when the visitor opens the page and new videos are waiting, tell them locally
+function maybeNotifyNew() {
+  if (!pushOn() || !S.meta) return;
+  const n = newCount();
+  if (!n) return;
+  let last = '';
+  try { last = localStorage.getItem('ttv:pushNotified') || ''; } catch (err) { /* private mode */ }
+  if (last === S.meta.updated) return;
+  showLocalNotification('Tennis Highlights 새 영상', `새 테니스 하이라이트 ${num(n)}개가 올라왔어요`).then((ok) => {
+    if (ok) try { localStorage.setItem('ttv:pushNotified', S.meta.updated); } catch (err) { /* private mode */ }
+  });
+}
+function isStandalone() {
+  return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches || window.navigator.standalone === true;
+}
+function installBannerAllowed() {
+  if (isStandalone()) return false;
+  try {
+    if (localStorage.getItem(INSTALLED_KEY) === '1') return false;
+    if (localStorage.getItem(INSTALL_HIDDEN_KEY) === '1') return false;
+  } catch (err) { /* private mode */ }
+  return true;
+}
+function syncInstallBanner() {
+  const el = $('#install-banner');
+  if (el) el.hidden = !installBannerAllowed();
+}
+function describeInstall() {
+  if (IS_IOS) {
+    return {
+      desc: 'Safari의 공유 버튼을 눌러 홈 화면에 추가하면 앱처럼 열 수 있어요.',
+      steps: ['Safari 하단(또는 상단)의 공유 버튼을 누릅니다.', '목록을 내려 “홈 화면에 추가”를 선택합니다.', '오른쪽 위 “추가”를 누르면 홈 화면에 아이콘이 생깁니다.'],
+    };
+  }
+  if (IS_ANDROID) {
+    if (/KAKAOTALK|NAVER/i.test(UA)) {
+      return {
+        desc: '지금 브라우저에서는 설치가 제한돼요. Chrome으로 열면 앱처럼 설치할 수 있어요.',
+        steps: ['오른쪽 위 메뉴에서 “다른 브라우저에서 열기” → Chrome을 선택합니다.', 'Chrome에서 ⋮ 메뉴 → “앱 설치”를 누릅니다.', '“설치”를 누르면 홈 화면에 추가됩니다.'],
+      };
+    }
+    if (/SamsungBrowser/i.test(UA)) {
+      return {
+        desc: 'Samsung Internet 메뉴에서 홈 화면에 추가할 수 있어요.',
+        steps: ['오른쪽 아래 ≡ 메뉴를 누릅니다.', '“홈 화면에 추가”를 누릅니다.', '“추가”를 눌러 완료합니다.'],
+      };
+    }
+    return {
+      desc: 'Chrome 메뉴에서 앱처럼 설치할 수 있어요.',
+      steps: ['오른쪽 위 ⋮ 메뉴를 누릅니다.', '“앱 설치” 또는 “홈 화면에 추가”를 누릅니다.', '“설치”를 눌러 완료합니다.'],
+    };
+  }
+  return {
+    desc: '브라우저의 설치 기능으로 홈 화면이나 바탕화면에 앱처럼 추가할 수 있어요.',
+    steps: ['주소창 오른쪽의 설치 아이콘을 누르거나 브라우저 메뉴를 엽니다.', 'Chrome·Edge는 “앱 설치”, Safari는 “홈 화면에 추가”를 선택합니다.'],
+  };
+}
+function openInstallModal() {
+  const dlg = $('#install-modal');
+  if (!dlg) return;
+  const info = describeInstall();
+  $('#install-desc').textContent = info.desc;
+  $('#install-steps').innerHTML = info.steps.map((x) => `<li>${esc(x)}</li>`).join('');
+  if (typeof dlg.showModal === 'function') dlg.showModal();
+  else dlg.setAttribute('open', '');
+}
+function closeInstallModal() {
+  const dlg = $('#install-modal');
+  if (!dlg) return;
+  if (typeof dlg.close === 'function') dlg.close();
+  else dlg.removeAttribute('open');
+}
+async function promptInstall() {
+  const ev = deferredInstall;
+  if (!ev) { openInstallModal(); return; }
+  deferredInstall = null;
+  try {
+    ev.prompt();
+    const r = await ev.userChoice.catch(() => null);
+    if (r && r.outcome === 'accepted') {
+      try { localStorage.setItem(INSTALLED_KEY, '1'); } catch (err) { /* private mode */ }
+      toast('앱을 설치했어요. 홈 화면에서 Tennis Highlights를 열어 보세요');
+      closeInstallModal();
+    }
+  } catch (err) { openInstallModal(); }
+  syncInstallBanner();
+}
+function startInstall() {
+  if (isStandalone()) { toast('이미 앱처럼 사용 중이에요'); return; }
+  if (deferredInstall) { promptInstall(); return; }
+  openInstallModal();
+}
+function bindMoreMenu() {
+  let embedSaved = false;
+  try { embedSaved = localStorage.getItem('embed') === '1'; } catch (err) { /* private mode */ }
+  document.body.classList.toggle('embed', embedSaved);
+  $('#push-toggle').addEventListener('click', togglePush);
+  $('#embed-toggle-btn').addEventListener('click', () => setEmbed(!document.body.classList.contains('embed')));
+  $('#theme-toggle').addEventListener('click', () => {
+    setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+  });
+  $('#install-menu-btn').addEventListener('click', () => { closePopover(); startInstall(); });
+  $('#install-action').addEventListener('click', startInstall);
+  $('#install-close').addEventListener('click', () => {
+    try { localStorage.setItem(INSTALL_HIDDEN_KEY, '1'); } catch (err) { /* private mode */ }
+    syncInstallBanner();
+  });
+  const dlg = $('#install-modal');
+  dlg?.addEventListener('click', (e) => {
+    if (e.target === dlg || e.target.closest('[data-install-close]')) closeInstallModal();
+  });
+  $('#install-form')?.addEventListener('submit', (e) => { e.preventDefault(); closeInstallModal(); });
+  syncEmbedUI();
+  syncPushUI();
+  syncInstallBanner();
 }
 
 /* ------------------------------------------------------------ events */
@@ -1688,7 +1920,7 @@ function bind() {
       play(thumb.closest('.media'));
       return;
     }
-    const el = e.target.closest('[data-stop],[data-later],[data-fav],[data-rjump],[data-playstep],[data-sharev],[data-unfocus],[data-retry],[data-pq],[data-clearq],[data-reset],[data-more],[data-tile],[data-back],[data-ev],[data-player],[data-clearsel],[data-opp],[data-oppall],[data-mgopen],[data-mgclose],[data-mgstep],[data-mgdot],[data-showall],[data-app],[data-period]');
+    const el = e.target.closest('[data-stop],[data-later],[data-fav],[data-rjump],[data-playstep],[data-sharev],[data-unfocus],[data-retry],[data-pq],[data-clearq],[data-reset],[data-more],[data-tile],[data-back],[data-ev],[data-player],[data-clearsel],[data-opp],[data-oppall],[data-mgstep],[data-mgdot],[data-showall],[data-app],[data-period]');
     if (!el) return;
     if (el.hasAttribute('data-stop')) {
       const c = el.closest('.card');
@@ -1718,7 +1950,7 @@ function bind() {
       if (hd) scrollToEl(hd);
     } else if (el.dataset.playstep) {
       const cardEl = el.closest('.card');
-      const cards = [...document.querySelectorAll('#view .card')].filter((c) => !c.closest('.mgroup') || c.classList.contains('rep') || c.classList.contains('is-playing'));
+      const cards = [...document.querySelectorAll('#view .card')];
       const ni = cards.indexOf(cardEl) + Number(el.dataset.playstep);
       if (ni >= 0 && ni < cards.length) {
         const target = cards[ni];
@@ -1741,12 +1973,7 @@ function bind() {
     } else if (el.hasAttribute('data-reset')) $('#reset').click();
     else if (el.hasAttribute('data-opp')) toggleOpp(el);
     else if (el.hasAttribute('data-oppall')) toggleOppAll(el);
-    else if (el.hasAttribute('data-mgopen')) toggleDrawer(el.closest('.mgroup'));
-    else if (el.hasAttribute('data-mgclose')) {
-      const g = DRAWER?.group;
-      closeDrawer();
-      g?.querySelector('[data-mgopen]')?.focus({ preventScroll: true });
-    } else if (el.dataset.mgstep) {
+    else if (el.dataset.mgstep) {
       const g = el.closest('.mgroup');
       mgGo(g, Number(g.dataset.i || 0) + Number(el.dataset.mgstep));
     } else if (el.dataset.mgdot) mgGo(el.closest('.mgroup'), Number(el.dataset.mgdot));
@@ -1795,33 +2022,18 @@ function bind() {
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (!$('#share-menu').hidden) closeShareMenu({ refocus: true });
+    if (OPEN_POPOVER) closePopover({ refocus: true });
     else if (!panel.hidden) {
       toggleUpdatePanel(false);
       $('#update-chip').focus({ preventScroll: true });
-    } else if (DRAWER) closeDrawer();
+    }
   });
   bindMatchGroups();
   bindShare();
   bindReport();
+  bindMoreMenu();
   lockZoom();
-
-  const embed = $('#embed-toggle');
-  embed.checked = localStorage.getItem('embed') === '1';
-  document.body.classList.toggle('embed', embed.checked);
-  embed.addEventListener('change', () => {
-    localStorage.setItem('embed', embed.checked ? '1' : '0');
-    document.body.classList.toggle('embed', embed.checked);
-    if (!embed.checked) stopPlaying();
-    if (embed.checked && !localStorage.getItem('embedHint')) {
-      toast('이제 썸네일을 누르면 이 페이지에서 바로 재생돼요');
-      localStorage.setItem('embedHint', '1');
-    }
-  });
   syncThemeButton();
-  $('#theme-toggle').addEventListener('click', () => {
-    setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
-  });
   // no theme picked here: follow the phone's light/dark setting as it changes
   matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', (e) => {
     let saved = null;
@@ -1866,8 +2078,6 @@ function bindMatchGroups() {
   let timer = 0;
   const relayout = () => {
     if (isFullscreen()) return;
-    if (PHONE_MQ.matches) closeDrawer();
-    else placeDrawer();
     mgRecenter();
   };
   addEventListener('resize', () => {
@@ -1932,6 +2142,7 @@ async function load() {
     S.error = null;
     S.fullError = false;
     renderUpdateChip();
+    setTimeout(maybeNotifyNew, 800);
     if (swap && S.playing) {
       S.stale = true; // a video is playing: switch to the full list on the next change instead of now
       return;
@@ -1953,6 +2164,7 @@ parseHash();
 // a shared link that searches or filters opens with the 찾기 panel showing what is applied
 S.findOpen = isFiltered();
 bind();
+renderLastUpdate();
 render();
 load();
 document.addEventListener('visibilitychange', async () => {
@@ -1974,24 +2186,18 @@ document.addEventListener('visibilitychange', async () => {
 });
 
 /* ------------------------------------------------------------ PWA install & double-back exit */
-let deferredInstall = null;
+let deferredInstall = window.__deferredInstallPrompt || null;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstall = e;
-  const btn = $('#install-btn');
-  if (btn) btn.hidden = false;
-});
-$('#install-btn')?.addEventListener('click', async () => {
-  if (!deferredInstall) return;
-  deferredInstall.prompt();
-  const r = await deferredInstall.userChoice.catch(() => null);
-  if (r && r.outcome === 'accepted') $('#install-btn').hidden = true;
-  deferredInstall = null;
+  window.__deferredInstallPrompt = e;
 });
 window.addEventListener('appinstalled', () => {
-  const btn = $('#install-btn');
-  if (btn) btn.hidden = true;
   deferredInstall = null;
+  window.__deferredInstallPrompt = null;
+  try { localStorage.setItem(INSTALLED_KEY, '1'); } catch (err) { /* private mode */ }
+  syncInstallBanner();
+  closeInstallModal();
 });
 
 let lastBackAt = 0;
@@ -2009,13 +2215,13 @@ window.addEventListener('click', ensureBackGuard);
 window.addEventListener('keydown', ensureBackGuard);
 window.addEventListener('popstate', (e) => {
   if (exitingApp) return;
-  if (S.playing) {
-    stopPlaying();
+  if (OPEN_POPOVER) {
+    closePopover();
     try { history.forward(); } catch (err) {}
     return;
   }
-  if (DRAWER) {
-    closeDrawer();
+  if (S.playing) {
+    stopPlaying();
     try { history.forward(); } catch (err) {}
     return;
   }
