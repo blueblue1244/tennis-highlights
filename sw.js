@@ -1,5 +1,5 @@
-const CACHE = 'tennistv-pwa-v1';
-const SHELL = ['/', '/styles.css?v=17', '/app.js?v=19', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'tennistv-pwa-v2';
+const SHELL = ['/', '/styles.css?v=18', '/app.js?v=20', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
