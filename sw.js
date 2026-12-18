@@ -1,5 +1,5 @@
-const CACHE = 'tennistv-pwa-v2';
-const SHELL = ['/', '/styles.css?v=18', '/app.js?v=20', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'tennistv-pwa-v3';
+const SHELL = ['/', '/styles.css?v=19', '/app.js?v=21', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -30,5 +30,16 @@ self.addEventListener('fetch', (e) => {
       }
       return res;
     }).catch(() => caches.match(req).then((m) => m || (req.mode === 'navigate' ? caches.match('/') : undefined)))
+  );
+});
+
+// Local notifications (new videos seen when the page opens): tapping one brings the app to the front
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const c of list) if ('focus' in c) return c.focus();
+      if (self.clients.openWindow) return self.clients.openWindow('/');
+    })
   );
 });
