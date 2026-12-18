@@ -1762,8 +1762,15 @@ function maybeNotifyNew() {
     if (ok) try { localStorage.setItem('ttv:pushNotified', S.meta.updated); } catch (err) { /* private mode */ }
   });
 }
+// beforeinstallprompt may already have fired before app.js ran: the head inline script stores it here
+let deferredInstall = window.__deferredInstallPrompt || null;
+const IS_KAKAO_INAPP = /KAKAOTALK/i.test(UA);
+const IS_NAVER_INAPP = /NAVER/i.test(UA);
 function isStandalone() {
   return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches || window.navigator.standalone === true;
+}
+function currentInstallPrompt() {
+  return deferredInstall || window.__deferredInstallPrompt || null;
 }
 function installBannerAllowed() {
   if (isStandalone()) return false;
@@ -1773,9 +1780,32 @@ function installBannerAllowed() {
   } catch (err) { /* private mode */ }
   return true;
 }
+function openExternalChrome() {
+  const cleanUrl = location.href.replace(/^https?:\/\//i, '');
+  location.href = 'intent://' + cleanUrl + '#Intent;scheme=https;package=com.android.chrome;end';
+}
 function syncInstallBanner() {
   const el = $('#install-banner');
-  if (el) el.hidden = !installBannerAllowed();
+  if (!el) return;
+  if (!installBannerAllowed()) { el.hidden = true; return; }
+  const text = $('#install-text');
+  const action = $('#install-action');
+  if (currentInstallPrompt()) {
+    if (text) text.textContent = '홈 화면에 추가해 앱처럼 보세요';
+    if (action) action.textContent = '앱 설치';
+    el.hidden = false;
+  } else if (IS_ANDROID && IS_KAKAO_INAPP) {
+    if (text) text.textContent = 'Chrome에서 앱으로 바로 설치하세요';
+    if (action) action.textContent = 'Chrome 열기';
+    el.hidden = false;
+  } else if (IS_ANDROID || IS_IOS) {
+    if (text) text.textContent = '홈 화면에 추가해 앱처럼 보세요';
+    if (action) action.textContent = '설치 방법';
+    el.hidden = false;
+  } else {
+    // desktop: only offer install while the browser has handed us a native prompt
+    el.hidden = true;
+  }
 }
 function describeInstall() {
   if (IS_IOS) {
@@ -1788,7 +1818,7 @@ function describeInstall() {
     if (/KAKAOTALK|NAVER/i.test(UA)) {
       return {
         desc: '지금 브라우저에서는 설치가 제한돼요. Chrome으로 열면 앱처럼 설치할 수 있어요.',
-        steps: ['오른쪽 위 메뉴에서 “다른 브라우저에서 열기” → Chrome을 선택합니다.', 'Chrome에서 ⋮ 메뉴 → “앱 설치”를 누릅니다.', '“설치”를 누르면 홈 화면에 추가됩니다.'],
+        steps: ['아래 “Chrome에서 열기” 버튼을 누르거나, 오른쪽 위 메뉴에서 “다른 브라우저에서 열기” → Chrome을 선택합니다.', 'Chrome에서 상단 “앱 설치” 버튼 또는 ⋮ 메뉴 → “앱 설치”를 누릅니다.', '“설치”를 누르면 홈 화면에 추가됩니다.'],
       };
     }
     if (/SamsungBrowser/i.test(UA)) {
@@ -1813,6 +1843,8 @@ function openInstallModal() {
   const info = describeInstall();
   $('#install-desc').textContent = info.desc;
   $('#install-steps').innerHTML = info.steps.map((x) => `<li>${esc(x)}</li>`).join('');
+  const chromeBtn = $('#install-open-chrome');
+  if (chromeBtn) chromeBtn.hidden = !(IS_ANDROID && (IS_KAKAO_INAPP || IS_NAVER_INAPP));
   if (typeof dlg.showModal === 'function') dlg.showModal();
   else dlg.setAttribute('open', '');
 }
@@ -1823,9 +1855,10 @@ function closeInstallModal() {
   else dlg.removeAttribute('open');
 }
 async function promptInstall() {
-  const ev = deferredInstall;
+  const ev = currentInstallPrompt();
   if (!ev) { openInstallModal(); return; }
   deferredInstall = null;
+  window.__deferredInstallPrompt = null;
   try {
     ev.prompt();
     const r = await ev.userChoice.catch(() => null);
@@ -1837,9 +1870,11 @@ async function promptInstall() {
   } catch (err) { openInstallModal(); }
   syncInstallBanner();
 }
+// Both install buttons (top banner and ≡ menu) run this same handler.
 function startInstall() {
   if (isStandalone()) { toast('이미 앱처럼 사용 중이에요'); return; }
-  if (deferredInstall) { promptInstall(); return; }
+  if (currentInstallPrompt()) { promptInstall(); return; }
+  if (IS_ANDROID && IS_KAKAO_INAPP) { openExternalChrome(); return; }
   openInstallModal();
 }
 function bindMoreMenu() {
@@ -1853,6 +1888,7 @@ function bindMoreMenu() {
   });
   $('#install-menu-btn').addEventListener('click', () => { closePopover(); startInstall(); });
   $('#install-action').addEventListener('click', startInstall);
+  $('#install-open-chrome')?.addEventListener('click', openExternalChrome);
   $('#install-close').addEventListener('click', () => {
     try { localStorage.setItem(INSTALL_HIDDEN_KEY, '1'); } catch (err) { /* private mode */ }
     syncInstallBanner();
@@ -2186,11 +2222,11 @@ document.addEventListener('visibilitychange', async () => {
 });
 
 /* ------------------------------------------------------------ PWA install & double-back exit */
-let deferredInstall = window.__deferredInstallPrompt || null;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstall = e;
   window.__deferredInstallPrompt = e;
+  syncInstallBanner();
 });
 window.addEventListener('appinstalled', () => {
   deferredInstall = null;

@@ -6,6 +6,10 @@
 <title>Tennis Highlights</title>
 <meta name="description" content="Tennis TV · WTA · 4대 그랜드슬램 · tvN SPORTS · ENA SPORTS 테니스 하이라이트를 대회별 · 선수별로 모아 보는 페이지">
 <meta name="theme-color" content="#070914">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tennis Highlights">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Tennis Highlights">
 <meta property="og:title" content="Tennis Highlights">
@@ -20,11 +24,11 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon-48.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
-<link rel="manifest" href="/manifest.webmanifest">
+<link rel="manifest" href="/manifest.webmanifest?v=4">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Noto+Sans+KR:wght@400;500;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=19">
+<link rel="stylesheet" href="styles.css?v=20">
 <script>
   (function () {
     var t = null;
@@ -106,7 +110,7 @@
 </header>
 
 <div id="install-banner" class="install-banner" hidden>
-  <span class="install-banner__text">홈 화면에 추가해 앱처럼 보세요</span>
+  <span id="install-text" class="install-banner__text">홈 화면에 추가해 앱처럼 보세요</span>
   <button id="install-action" class="install-action-btn" type="button">앱 설치</button>
   <button id="install-close" class="install-close" type="button" aria-label="설치 안내 닫기">✕</button>
 </div>
@@ -253,7 +257,8 @@
     <p id="install-desc" class="report-sub"></p>
     <ol id="install-steps" class="install-steps"></ol>
     <div class="report-actions">
-      <button type="button" class="primary-btn" data-install-close>알겠어요</button>
+      <button type="button" id="install-open-chrome" class="primary-btn" hidden>Chrome에서 열기</button>
+      <button type="button" class="ghost-btn" data-install-close>알겠어요</button>
     </div>
   </form>
 </dialog>
@@ -266,7 +271,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="app.js?v=21" defer></script>
-<script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }); }</script>
+<script src="app.js?v=22" defer></script>
+<script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(function () {}); }</script>
 </body>
 </html>
