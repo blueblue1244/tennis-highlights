@@ -43,13 +43,37 @@ const PHONE_MQ = matchMedia('(max-width: 600px)');
 
 const S = {
   meta: null, data: null, error: null, partial: false, fullError: false, stale: false,
-  view: 'latest', tn: null, sel: [], tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', full: false,
+  view: 'latest', tn: null, sel: [], tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', dur: 'all', full: false,
+  later: false, favp: false, epic: false, koFirst: true, spoiler: false,
   year: '', ev: 'all', period: DEFAULT_PERIOD, v: null,
   limit: PAGE, showAll: { atp: false, wta: false, etc: false }, playing: null,
   oppClosed: null, // id of the single selected player whose opponent picker the visitor folded
   findOpen: false,
 };
 let P = {}, T = {}, CH = {}, VIDEOS = [], BY_ID = new Map(), TOP5 = new Map();
+const loadIdSet = (k) => { try { return new Set(JSON.parse(localStorage.getItem(k) || '[]')); } catch (e) { return new Set(); } };
+const saveIdSet = (k, set) => { try { localStorage.setItem(k, JSON.stringify([...set])); } catch (e) {} };
+let WATCHED = loadIdSet('ttv:watched');
+let LATER = loadIdSet('ttv:later');
+let FAV_P = loadIdSet('ttv:favp');
+try {
+  S.spoiler = localStorage.getItem('ttv:spoiler') === '1';
+  const kf = localStorage.getItem('ttv:kofirst');
+  if (kf !== null) S.koFirst = kf === '1';
+} catch (e) {}
+const isEpic = (v) => {
+  const t = String(v.t || '').toLowerCase();
+  if (/epic|thriller|insane|unbelievable|saves?\s+\d+\s+match\s*points?|comeback|classic|drama|매치포인트|대역전|명승부|혈투/.test(t)) return true;
+  return (v.vw || 0) >= 250000;
+};
+const durMatch = (v, d) => {
+  if (d === 'all') return true;
+  const s = v.dur || 0;
+  if (!s) return false;
+  if (d === 'short') return s < 600;
+  if (d === 'mid') return s >= 600 && s <= 1800;
+  return s > 1800;
+};
 // catch-up: videos collected since the visitor's last visit (on a first visit: in the last 24 hours)
 let NEW = new Set(), NEW_N = 0, SEEN_FROM = null, SEEN_BASE = '', NEW_FROM = '', NEW_BY_VISIT = false, VISIBLE_SINCE = Date.now();
 
@@ -289,6 +313,10 @@ function makeFilter({ ignorePlayerQuery = false } = {}) {
     if (S.kind === 'D' && !(v.k === 'm' && (v.ev === 'D' || v.ev === 'X'))) return false;
     if (S.kind === 'top' && v.k !== 't') return false;
     if (S.full && !v.full) return false;
+    if (!durMatch(v, S.dur)) return false;
+    if (S.later && !LATER.has(v.id)) return false;
+    if (S.favp && !(v._p || []).some((pid) => FAV_P.has(pid))) return false;
+    if (S.epic && !isEpic(v)) return false;
     if (S.ch === 'ko' ? !KO_CH.includes(v.ch) : (S.ch !== 'all' && v.ch !== S.ch)) return false;
     if (tq) {
       if (tq.year && v.yr !== tq.year) return false;
@@ -302,7 +330,7 @@ function makeFilter({ ignorePlayerQuery = false } = {}) {
     return true;
   };
 }
-const activeCount = () => [S.tq, S.pq, S.tour !== 'all', S.kind !== 'all', S.ch !== 'all', S.full].filter(Boolean).length;
+const activeCount = () => [S.tq, S.pq, S.tour !== 'all', S.kind !== 'all', S.ch !== 'all', S.dur !== 'all', S.full, S.later, S.favp, S.epic].filter(Boolean).length;
 const isFiltered = () => activeCount() > 0;
 
 // edit distance, for 'did you mean' on a misspelt player name
@@ -344,7 +372,11 @@ function buildHash() {
   if (S.pq) q.set('p', S.pq);
   if (S.tour !== 'all') q.set('tour', S.tour);
   if (S.kind !== 'all') q.set('kind', S.kind);
+  if (S.dur !== 'all') q.set('dur', S.dur);
   if (S.full) q.set('full', '1');
+  if (S.later) q.set('later', '1');
+  if (S.favp) q.set('favp', '1');
+  if (S.epic) q.set('epic', '1');
   if (S.ch !== 'all') q.set('ch', S.ch);
   if (S.view === 'popular' && S.period !== DEFAULT_PERIOD) q.set('pd', S.period);
   if (S.view === 'tournaments' && S.tn) {
@@ -368,7 +400,11 @@ function parseHash() {
   S.pq = q.get('p') || '';
   S.tour = q.get('tour') || 'all';
   S.kind = q.get('kind') || 'all';
+  S.dur = q.get('dur') || 'all';
   S.full = q.get('full') === '1';
+  S.later = q.get('later') === '1';
+  S.favp = q.get('favp') === '1';
+  S.epic = q.get('epic') === '1';
   if (S.kind === 'full') [S.kind, S.full] = ['all', true]; // links made before 풀매치 became its own switch
   S.ch = q.get('ch') || 'all';
   S.year = q.get('y') || '';
@@ -384,7 +420,7 @@ function nav(patch, { push = true, scroll = false } = {}) {
   if (push && h !== location.hash) {
     location.hash = h;
   } else {
-    history.replaceState(null, '', h);
+    history.replaceState(history.state, '', h);
     render();
   }
   if (scroll) window.scrollTo({ top: 0 });
@@ -465,6 +501,7 @@ const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l
 const EYE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.2"/></svg>';
 const SHARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.7l7.4-4.3M8.3 13.3l7.4 4.3"/></svg>';
 const STOP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const BOOKMARK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>';
 
 // group: number of videos of the same match, for the card that stands for them
 function card(v, { cls = '', attrs = '', group = 0 } = {}) {
@@ -473,15 +510,19 @@ function card(v, { cls = '', attrs = '', group = 0 } = {}) {
   const sf = surfaceOf(v);
   const tags = [];
   if (NEW.has(v.id)) tags.push('<span class="tag new">새 영상</span>');
+  if (isEpic(v)) tags.push('<span class="tag epic">🔥 명승부</span>');
+  if (WATCHED.has(v.id)) tags.push('<span class="tag watched">시청함</span>');
   tags.push(`<span class="tag ch">${esc(CH[v.ch] || v.ch)}</span>`);
   const ev = evTag(v);
   if (ev) tags.push(`<span class="tag">${esc(ev)}</span>`);
   if (v.full) tags.push('<span class="tag full">풀매치</span>');
   const id = esc(v.id);
+  const saved = LATER.has(v.id);
+  const watchedCls = WATCHED.has(v.id) ? ' is-watched' : '';
   // phones hand the video to the YouTube app; computers open YouTube in a new tab
   const out = IS_MOBILE ? '' : ' target="_blank" rel="noopener"';
   const appLabel = IS_MOBILE ? 'YouTube 앱으로 보기' : 'YouTube에서 보기';
-  return `<article class="card s-${sf}${cls}" data-id="${id}"${attrs}>
+  return `<article class="card s-${sf}${watchedCls}${cls}" data-id="${id}"${attrs}>
   <div class="rb"><span class="tn">${esc(tn)}</span>${rd ? `<span class="rd">${esc(rd)}</span>` : ''}${SURFACE_KO[sf] ? `<span class="sr-only">${SURFACE_KO[sf]}</span>` : ''}<time datetime="${esc(v.at)}" title="${esc(fmtFull(v.at))} 업로드">${esc(fmtWhen(v.at))}</time></div>
   <h3 class="pl">${playersLine(v)}</h3>
   <div class="media">
@@ -493,8 +534,13 @@ function card(v, { cls = '', attrs = '', group = 0 } = {}) {
   </div>
   <div class="foot">
     <a class="yt" href="${webUrl(v.id)}" target="_blank" rel="noopener" tabindex="-1">${esc(v.t)}</a>
+    <span class="play-nav">
+      <button type="button" data-playstep="-1">‹ 이전</button>
+      <button type="button" data-playstep="1">다음 ›</button>
+    </span>
     <span class="acts">
       <button type="button" class="act stop" data-stop>${STOP_ICON}<span>닫기</span></button>
+      <button type="button" class="act${saved ? ' on' : ''}" data-later="${id}" aria-pressed="${saved}" aria-label="${saved ? '나중에 볼 영상 해제' : '나중에 볼 영상 저장'}" title="${saved ? '나중에 볼 영상 해제' : '나중에 볼 영상 저장'}">${BOOKMARK_ICON}</button>
       <button type="button" class="act" data-sharev="${id}" aria-label="이 영상 공유" title="이 영상 공유">${SHARE_ICON}</button>
       <a class="act ytb" href="${esc(appUrl(v.id))}" data-app="${id}"${out} aria-label="${appLabel}" title="${appLabel}">${YT_ICON}</a>
     </span>
@@ -510,6 +556,7 @@ const STACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8
 const chevron = (d) => `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 // the plain highlight leads, then extended, condensed, the full match, and anything else
 function versionRank(v) {
+  if (S.koFirst && KO_CH.includes(v.ch) && !v.full) return -1;
   if (v.full) return 4;
   const t = v.t.toLowerCase();
   if (t.includes('condensed')) return 3;
@@ -829,6 +876,13 @@ function renderTournamentDetail() {
   const filters = yearSel || evChips ? `<div class="detail-filters chips">${yearSel}${evChips}</div>` : '';
   if (!list.length) return head + filters + emptyForSearch();
   const sorted = [...list].sort((a, b) => (year === 'all' ? b.yr - a.yr : 0) || roundRank(a) - roundRank(b) || (a.at < b.at ? 1 : -1));
+  let roundBar = '';
+  if (year !== 'all') {
+    const rkeys = [...new Set(sorted.map((v) => v.k === 't' ? 'top' : (v.rd || '?')))];
+    if (rkeys.length > 1) {
+      roundBar = `<div class="round-bar" aria-label="라운드 바로 이동">${rkeys.map((rk) => `<button type="button" class="chip" data-rjump="${esc(rk)}">${esc(rk === 'top' ? 'Top Plays' : rk === '?' ? '기타' : (ROUND_LABEL[rk] || rk))}</button>`).join('')}</div>`;
+    }
+  }
   const sec = year === 'all'
     ? (vs) => ({ key: vs[0].yr, label: `${vs[0].yr}년` })
     : (vs) => {
@@ -836,7 +890,7 @@ function renderTournamentDetail() {
       const key = v.k === 't' ? 'top' : (v.rd || '?');
       return { key, label: key === 'top' ? 'Top Plays' : key === '?' ? '라운드 정보 없음' : ROUND_LABEL[key] || key };
     };
-  return head + filters + grid(sorted, { sec });
+  return head + filters + roundBar + grid(sorted, { sec });
 }
 
 function chipList(players, tourKey) {
@@ -917,7 +971,10 @@ function renderPlayers() {
   if (!selNames.length) {
     selBar = '<div class="sel-bar"><span class="hint">선수 이름을 누르면 그 선수의 경기만 모아 봐요. 두 명을 고르면 맞대결만 보여 줘요.</span></div>';
   } else {
-    const chips = selNames.map((p) => `<button type="button" class="chip on" data-player="${esc(p.id)}" aria-label="${esc(p.n)} 선택 해제">${esc(p.n)}<span class="x" aria-hidden="true">×</span></button>`);
+    const chips = selNames.map((p) => {
+      const fav = FAV_P.has(p.id);
+      return `<button type="button" class="chip on" data-player="${esc(p.id)}" aria-label="${esc(p.n)} 선택 해제">${esc(p.n)}<span class="x" aria-hidden="true">×</span></button><button type="button" class="fav-star${fav ? ' on' : ''}" data-fav="${esc(p.id)}" aria-pressed="${fav}" title="${fav ? '관심 선수 해제' : '관심 선수 찜'}">${fav ? '★' : '☆'}</button>`;
+    });
     const one = selNames.length === 1;
     // one player picked: the opponents to pick from sit right here, above the results
     const open = one && S.oppClosed !== selNames[0].id;
@@ -944,7 +1001,21 @@ function renderPlayers() {
     chipsHtml += `<div class="chip-sec">${l} <span>${ps.length}명</span></div>${chipList(ps, k)}`;
   }
   if (!chipsHtml) chipsHtml = emptyState(`‘${S.pq.trim()}’ 선수를 찾지 못했어요.`, '이름을 다르게 적어 보세요.', '<button type="button" class="ghost-btn" data-clearq>검색어 지우기</button>');
-  return selBar + results + '<div class="result-head"><h2>선수</h2><span class="cnt">이름을 눌러 선택 · 숫자는 영상 수</span></div>' + chipsHtml;
+  let quickTop = '';
+  if (!S.pq) {
+    const atpTop = Object.values(P).filter((p) => p.t === 'atp' && p.r && p.r <= 10 && p._cnt).sort((a, b) => a.r - b.r);
+    const wtaTop = Object.values(P).filter((p) => p.t === 'wta' && p.r && p.r <= 10 && p._cnt).sort((a, b) => a.r - b.r);
+    const favList = [...FAV_P].map((id) => P[id]).filter(Boolean);
+    const mk = (arr) => arr.map((p) => `<button type="button" class="chip${S.sel.includes(p.id) ? ' on' : ''}" data-player="${esc(p.id)}">${p.r ? `<b class="rk">${p.r}위</b>` : ''}${esc(p.s || p.n)}</button>`).join('');
+    if (favList.length || atpTop.length || wtaTop.length) {
+      quickTop = `<div class="quick-players">` +
+        (favList.length ? `<div class="qp-row"><span class="qp-lbl">★ 내 선수</span>${mk(favList)}</div>` : '') +
+        (atpTop.length ? `<div class="qp-row"><span class="qp-lbl">ATP TOP10</span>${mk(atpTop)}</div>` : '') +
+        (wtaTop.length ? `<div class="qp-row"><span class="qp-lbl">WTA TOP10</span>${mk(wtaTop)}</div>` : '') +
+      `</div>`;
+    }
+  }
+  return selBar + quickTop + results + '<div class="result-head"><h2>선수</h2><span class="cnt">이름을 눌러 선택 · 숫자는 영상 수</span></div>' + chipsHtml;
 }
 
 // a video sent from a card's share button: it opens on top of the page
@@ -968,14 +1039,22 @@ function renderChrome() {
   };
   setVal('#q-tournament', S.tq);
   setVal('#q-player', S.pq);
-  for (const [sel, key] of [['#f-tour', 'tour'], ['#f-kind', 'kind'], ['#f-ch', 'ch']]) {
+  for (const [sel, key] of [['#f-tour', 'tour'], ['#f-kind', 'kind'], ['#f-ch', 'ch'], ['#f-dur', 'dur']]) {
     const el = $(sel);
+    if (!el) continue;
     el.value = S[key];
     if (el.value !== S[key]) el.value = 'all';
     el.classList.toggle('active', S[key] !== 'all');
   }
-  $('#f-full').checked = S.full;
-  $('#f-full').closest('.chk').classList.toggle('active', S.full);
+  for (const [sel, key] of [['#f-full', 'full'], ['#f-later', 'later'], ['#f-favp', 'favp'], ['#f-epic', 'epic'], ['#f-kofirst', 'koFirst']]) {
+    const el = $(sel);
+    if (!el) continue;
+    el.checked = S[key];
+    el.closest('.chk')?.classList.toggle('active', S[key]);
+  }
+  const sp = $('#spoiler-toggle');
+  if (sp) sp.checked = S.spoiler;
+  document.documentElement.classList.toggle('spoiler-on', S.spoiler);
   const n = activeCount();
   $('#reset').hidden = !(n || S.sel.length);
   const badge = $('#find-toggle .find-n');
@@ -1172,16 +1251,33 @@ function stopPlaying() {
   }
   S.playing = null;
 }
+function markWatched(id) {
+  if (!id || WATCHED.has(id)) return;
+  WATCHED.add(id);
+  if (WATCHED.size > 500) {
+    const arr = [...WATCHED].slice(-500);
+    WATCHED = new Set(arr);
+  }
+  saveIdSet('ttv:watched', WATCHED);
+  document.querySelectorAll(`.card[data-id="${CSS.escape(id)}"]`).forEach((c) => c.classList.add('is-watched'));
+}
 function play(media) {
   const cardEl = media.closest('.card');
   const id = cardEl.dataset.id;
   const v = BY_ID.get(id);
   stopPlaying();
+  markWatched(id);
   media.dataset.html = media.innerHTML;
   media.classList.add('playing', 'loading');
   // a carousel card that is playing stays shown even if the layout flips (phone turned sideways for fullscreen)
   cardEl.classList.add('is-playing');
   media.closest('.mgroup')?.classList.add('has-playing');
+  const cards = [...document.querySelectorAll('#view .card')].filter((c) => !c.closest('.mgroup') || c.classList.contains('rep') || c.classList.contains('is-playing'));
+  const idx = cards.indexOf(cardEl);
+  const prevBtn = cardEl.querySelector('[data-playstep="-1"]');
+  const nextBtn = cardEl.querySelector('[data-playstep="1"]');
+  if (prevBtn) prevBtn.disabled = idx <= 0;
+  if (nextBtn) nextBtn.disabled = idx < 0 || idx >= cards.length - 1;
   media.innerHTML = `<span class="spin" aria-hidden="true"></span><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1" title="YouTube 영상: ${esc(v ? v.t : '')}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   const frame = media.querySelector('iframe');
   frame.addEventListener('load', () => media.classList.remove('loading'), { once: true });
@@ -1572,11 +1668,26 @@ function bind() {
   $('#f-tour').addEventListener('change', (e) => nav({ tour: e.target.value }, { push: false }));
   $('#f-kind').addEventListener('change', (e) => nav({ kind: e.target.value }, { push: false }));
   $('#f-ch').addEventListener('change', (e) => nav({ ch: e.target.value }, { push: false }));
+  $('#f-dur').addEventListener('change', (e) => nav({ dur: e.target.value }, { push: false }));
   $('#f-full').addEventListener('change', (e) => nav({ full: e.target.checked }, { push: false }));
+  $('#f-later').addEventListener('change', (e) => nav({ later: e.target.checked }, { push: false }));
+  $('#f-favp').addEventListener('change', (e) => nav({ favp: e.target.checked }, { push: false }));
+  $('#f-epic').addEventListener('change', (e) => nav({ epic: e.target.checked }, { push: false }));
+  $('#f-kofirst').addEventListener('change', (e) => {
+    S.koFirst = e.target.checked;
+    try { localStorage.setItem('ttv:kofirst', S.koFirst ? '1' : '0'); } catch (err) {}
+    render();
+  });
+  $('#spoiler-toggle').addEventListener('change', (e) => {
+    S.spoiler = e.target.checked;
+    try { localStorage.setItem('ttv:spoiler', S.spoiler ? '1' : '0'); } catch (err) {}
+    document.documentElement.classList.toggle('spoiler-on', S.spoiler);
+    toast(S.spoiler ? '스포일러 방지 모드가 켜졌어요' : '스포일러 방지 모드가 꺼졌어요');
+  });
   // 초기화 clears the search and filters but stays in the tournament or view the visitor is in
   $('#reset').addEventListener('click', () => {
     clearSearch();
-    nav({ tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', full: false, ev: 'all', sel: [] });
+    nav({ tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', dur: 'all', full: false, later: false, favp: false, epic: false, ev: 'all', sel: [] });
   });
   const view = $('#view');
   view.addEventListener('click', (e) => {
@@ -1587,12 +1698,43 @@ function bind() {
       play(thumb.closest('.media'));
       return;
     }
-    const el = e.target.closest('[data-stop],[data-sharev],[data-unfocus],[data-retry],[data-pq],[data-clearq],[data-reset],[data-more],[data-tile],[data-back],[data-ev],[data-player],[data-clearsel],[data-opp],[data-oppall],[data-mgopen],[data-mgclose],[data-mgstep],[data-mgdot],[data-showall],[data-app],[data-period]');
+    const el = e.target.closest('[data-stop],[data-later],[data-fav],[data-rjump],[data-playstep],[data-sharev],[data-unfocus],[data-retry],[data-pq],[data-clearq],[data-reset],[data-more],[data-tile],[data-back],[data-ev],[data-player],[data-clearsel],[data-opp],[data-oppall],[data-mgopen],[data-mgclose],[data-mgstep],[data-mgdot],[data-showall],[data-app],[data-period]');
     if (!el) return;
     if (el.hasAttribute('data-stop')) {
       const c = el.closest('.card');
       stopPlaying();
       c.querySelector('.thumb')?.focus({ preventScroll: true });
+    } else if (el.dataset.later) {
+      const id = el.dataset.later;
+      if (LATER.has(id)) { LATER.delete(id); toast('나중에 볼 영상에서 뺐어요'); }
+      else { LATER.add(id); toast('나중에 볼 영상에 저장했어요'); }
+      saveIdSet('ttv:later', LATER);
+      if (S.later) render();
+      else {
+        const on = LATER.has(id);
+        el.classList.toggle('on', on);
+        el.setAttribute('aria-pressed', String(on));
+      }
+    } else if (el.dataset.fav) {
+      const pid = el.dataset.fav;
+      if (FAV_P.has(pid)) { FAV_P.delete(pid); toast('관심 선수에서 뺐어요'); }
+      else { FAV_P.add(pid); toast('관심 선수로 찜했어요'); }
+      saveIdSet('ttv:favp', FAV_P);
+      render();
+    } else if (el.dataset.rjump) {
+      const rk = el.dataset.rjump;
+      const targetName = rk === 'top' ? 'Top Plays' : rk === '?' ? '라운드 정보 없음' : (ROUND_LABEL[rk] || rk);
+      const hd = [...document.querySelectorAll('#view .sec-head h3, #view .sec-head')].find((h) => h.textContent.trim().startsWith(targetName));
+      if (hd) scrollToEl(hd);
+    } else if (el.dataset.playstep) {
+      const cardEl = el.closest('.card');
+      const cards = [...document.querySelectorAll('#view .card')].filter((c) => !c.closest('.mgroup') || c.classList.contains('rep') || c.classList.contains('is-playing'));
+      const ni = cards.indexOf(cardEl) + Number(el.dataset.playstep);
+      if (ni >= 0 && ni < cards.length) {
+        const target = cards[ni];
+        play(target.querySelector('.media'));
+        scrollToEl(target, { block: 'center' });
+      }
     } else if (el.dataset.sharev) toggleShareMenu(undefined, el, el.dataset.sharev);
     else if (el.hasAttribute('data-unfocus')) nav({ v: null });
     else if (el.hasAttribute('data-retry')) {
@@ -1632,7 +1774,10 @@ function bind() {
     else if (el.dataset.showall) {
       S.showAll[el.dataset.showall] = !S.showAll[el.dataset.showall];
       render();
-    } else if (el.dataset.app) openInApp(e, el);
+    } else if (el.dataset.app) {
+      markWatched(el.dataset.app);
+      openInApp(e, el);
+    }
   });
   // iOS Safari draws :active (the pressed look) only once the page listens for touches
   document.addEventListener('touchstart', () => {}, { passive: true });
@@ -1836,5 +1981,65 @@ document.addEventListener('visibilitychange', async () => {
       $('#refresh-bar').hidden = false;
     }
   } catch (err) { /* offline */ }
+});
+
+/* ------------------------------------------------------------ PWA install & double-back exit */
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstall = e;
+  const btn = $('#install-btn');
+  if (btn) btn.hidden = false;
+});
+$('#install-btn')?.addEventListener('click', async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  const r = await deferredInstall.userChoice.catch(() => null);
+  if (r && r.outcome === 'accepted') $('#install-btn').hidden = true;
+  deferredInstall = null;
+});
+window.addEventListener('appinstalled', () => {
+  const btn = $('#install-btn');
+  if (btn) btn.hidden = true;
+  deferredInstall = null;
+});
+
+let lastBackAt = 0;
+let exitingApp = false;
+function ensureBackGuard() {
+  try {
+    if (exitingApp) return;
+    if (history.state && history.state.ttvGuard) return;
+    if (!history.state || !history.state.ttvBase) history.replaceState({ ttvBase: true }, '', location.href);
+    history.pushState({ ttvGuard: true }, '', location.href);
+  } catch (e) {}
+}
+window.addEventListener('touchend', ensureBackGuard, { passive: true });
+window.addEventListener('click', ensureBackGuard);
+window.addEventListener('keydown', ensureBackGuard);
+window.addEventListener('popstate', (e) => {
+  if (exitingApp) return;
+  if (S.playing) {
+    stopPlaying();
+    try { history.forward(); } catch (err) {}
+    return;
+  }
+  if (DRAWER) {
+    closeDrawer();
+    try { history.forward(); } catch (err) {}
+    return;
+  }
+  if (!e.state || !e.state.ttvGuard) {
+    const now = Date.now();
+    if (now - lastBackAt < 2000) {
+      exitingApp = true;
+      try { history.back(); } catch (err) {}
+      return;
+    }
+    lastBackAt = now;
+    toast('뒤로 버튼을 한 번 더 누르시면 종료됩니다.');
+    try { history.forward(); } catch (err) {}
+    setTimeout(() => { if (!exitingApp && (!history.state || !history.state.ttvGuard)) ensureBackGuard(); }, 60);
+  }
 });
 addEventListener('pagehide', markSeen);
