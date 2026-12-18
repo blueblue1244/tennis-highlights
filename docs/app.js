@@ -44,7 +44,7 @@ const PHONE_MQ = matchMedia('(max-width: 600px)');
 const S = {
   meta: null, data: null, error: null, partial: false, fullError: false, stale: false,
   view: 'latest', tn: null, sel: [], tq: '', pq: '', tour: 'all', kind: 'all', ch: 'all', dur: 'all', full: false,
-  later: false, favp: false, epic: false, koFirst: true, spoiler: false,
+  later: false, favp: false, epic: false, koFirst: true,
   year: '', ev: 'all', period: DEFAULT_PERIOD, v: null,
   limit: PAGE, showAll: { atp: false, wta: false, etc: false }, playing: null,
   oppClosed: null, // id of the single selected player whose opponent picker the visitor folded
@@ -57,7 +57,6 @@ let WATCHED = loadIdSet('ttv:watched');
 let LATER = loadIdSet('ttv:later');
 let FAV_P = loadIdSet('ttv:favp');
 try {
-  S.spoiler = localStorage.getItem('ttv:spoiler') === '1';
   const kf = localStorage.getItem('ttv:kofirst');
   if (kf !== null) S.koFirst = kf === '1';
 } catch (e) {}
@@ -540,7 +539,7 @@ function card(v, { cls = '', attrs = '', group = 0 } = {}) {
     </span>
     <span class="acts">
       <button type="button" class="act stop" data-stop>${STOP_ICON}<span>닫기</span></button>
-      <button type="button" class="act${saved ? ' on' : ''}" data-later="${id}" aria-pressed="${saved}" aria-label="${saved ? '나중에 볼 영상 해제' : '나중에 볼 영상 저장'}" title="${saved ? '나중에 볼 영상 해제' : '나중에 볼 영상 저장'}">${BOOKMARK_ICON}</button>
+      <button type="button" class="act${saved ? ' on' : ''}" data-later="${id}" aria-pressed="${saved}" aria-label="${saved ? '북마크 영상 해제' : '북마크 영상 저장'}" title="${saved ? '북마크 영상 해제' : '북마크 영상 저장'}">${BOOKMARK_ICON}</button>
       <button type="button" class="act" data-sharev="${id}" aria-label="이 영상 공유" title="이 영상 공유">${SHARE_ICON}</button>
       <a class="act ytb" href="${esc(appUrl(v.id))}" data-app="${id}"${out} aria-label="${appLabel}" title="${appLabel}">${YT_ICON}</a>
     </span>
@@ -1009,7 +1008,7 @@ function renderPlayers() {
     const mk = (arr) => arr.map((p) => `<button type="button" class="chip${S.sel.includes(p.id) ? ' on' : ''}" data-player="${esc(p.id)}">${p.r ? `<b class="rk">${p.r}위</b>` : ''}${esc(p.s || p.n)}</button>`).join('');
     if (favList.length || atpTop.length || wtaTop.length) {
       quickTop = `<div class="quick-players">` +
-        (favList.length ? `<div class="qp-row"><span class="qp-lbl">★ 내 선수</span>${mk(favList)}</div>` : '') +
+        (favList.length ? `<div class="qp-row"><span class="qp-lbl">★ 관심 선수</span>${mk(favList)}</div>` : '') +
         (atpTop.length ? `<div class="qp-row"><span class="qp-lbl">ATP TOP10</span>${mk(atpTop)}</div>` : '') +
         (wtaTop.length ? `<div class="qp-row"><span class="qp-lbl">WTA TOP10</span>${mk(wtaTop)}</div>` : '') +
       `</div>`;
@@ -1052,9 +1051,6 @@ function renderChrome() {
     el.checked = S[key];
     el.closest('.chk')?.classList.toggle('active', S[key]);
   }
-  const sp = $('#spoiler-toggle');
-  if (sp) sp.checked = S.spoiler;
-  document.documentElement.classList.toggle('spoiler-on', S.spoiler);
   const n = activeCount();
   $('#reset').hidden = !(n || S.sel.length);
   const badge = $('#find-toggle .find-n');
@@ -1678,12 +1674,6 @@ function bind() {
     try { localStorage.setItem('ttv:kofirst', S.koFirst ? '1' : '0'); } catch (err) {}
     render();
   });
-  $('#spoiler-toggle').addEventListener('change', (e) => {
-    S.spoiler = e.target.checked;
-    try { localStorage.setItem('ttv:spoiler', S.spoiler ? '1' : '0'); } catch (err) {}
-    document.documentElement.classList.toggle('spoiler-on', S.spoiler);
-    toast(S.spoiler ? '스포일러 방지 모드가 켜졌어요' : '스포일러 방지 모드가 꺼졌어요');
-  });
   // 초기화 clears the search and filters but stays in the tournament or view the visitor is in
   $('#reset').addEventListener('click', () => {
     clearSearch();
@@ -1706,8 +1696,8 @@ function bind() {
       c.querySelector('.thumb')?.focus({ preventScroll: true });
     } else if (el.dataset.later) {
       const id = el.dataset.later;
-      if (LATER.has(id)) { LATER.delete(id); toast('나중에 볼 영상에서 뺐어요'); }
-      else { LATER.add(id); toast('나중에 볼 영상에 저장했어요'); }
+      if (LATER.has(id)) { LATER.delete(id); toast('북마크 영상에서 뺐어요'); }
+      else { LATER.add(id); toast('북마크 영상에 저장했어요'); }
       saveIdSet('ttv:later', LATER);
       if (S.later) render();
       else {

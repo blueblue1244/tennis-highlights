@@ -681,13 +681,6 @@ body.embed .play { display: grid; }
 }
 .upd .n .old { color: var(--muted); font-weight: 400; white-space: nowrap; }
 
-/* Spoiler-free mode */
-.spoiler-on .card:not(.is-playing) .media img { filter: blur(18px) brightness(.68); transform: scale(1.08); transition: filter .2s ease; }
-.spoiler-on .card:not(.is-playing) .foot .yt { filter: blur(6px); opacity: .65; user-select: none; }
-.spoiler-on .card:not(.is-playing) .foot .yt:hover { filter: none; opacity: 1; }
-.spoiler-toggle { margin-left: 4px; }
-@media (max-width: 600px) { .spoiler-toggle { font-size: 12px; } }
-
 /* Watched & Later & Epic tags */
 .card.is-watched:not(.is-playing) .media img { opacity: .72; }
 .card.is-watched:not(.is-playing) .pl { opacity: .78; }

@@ -25,7 +25,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Barlow Condensed for names and numbers only; Korean text uses the phone's own Korean font (no download) -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=17">
+<link rel="stylesheet" href="styles.css?v=18">
 <script>
   (function () {
     var t = null;
@@ -50,11 +50,6 @@
     <input type="checkbox" id="embed-toggle">
     <span class="switch" aria-hidden="true"></span>
     <span><span class="w1">영상 </span>바로 보기</span>
-  </label>
-  <label class="embed-toggle spoiler-toggle" title="켜면 승자가 드러나는 썸네일과 원제목을 가립니다">
-    <input type="checkbox" id="spoiler-toggle">
-    <span class="switch" aria-hidden="true"></span>
-    <span>스포일러<span class="w1"> 방지</span></span>
   </label>
   <div class="top-actions">
     <button id="install-btn" class="share-btn" type="button" hidden aria-label="앱 설치">
@@ -146,11 +141,11 @@
       </label>
       <label class="chk">
         <input type="checkbox" id="f-later">
-        <span>찜한 영상</span>
+        <span>북마크 영상</span>
       </label>
       <label class="chk">
         <input type="checkbox" id="f-favp">
-        <span>내 선수만</span>
+        <span>관심 선수만</span>
       </label>
       <label class="chk">
         <input type="checkbox" id="f-epic">
@@ -223,7 +218,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="app.js?v=19" defer></script>
+<script src="app.js?v=20" defer></script>
 <script>if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }); }</script>
 </body>
 </html>
