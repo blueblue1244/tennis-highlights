@@ -1,11 +1,20 @@
 {
- "updated": "2026-12-19T07:03:10Z",
- "added": 0,
- "total": 22172,
- "version": "00433f46ebef",
+ "updated": "2026-12-19T19:07:03Z",
+ "added": 3,
+ "total": 22175,
+ "version": "39f13fc505d5",
  "source": "YouTube Data API",
  "warnings": [],
  "updates": [
+  {
+   "at": "2026-12-19T19:07:03Z",
+   "n": 3,
+   "ids": [
+    "w_xZQgyXl1s",
+    "0YvaPPVqQzc",
+    "MH3Z4tjFhYM"
+   ]
+  },
   {
    "at": "2026-12-19T07:03:10Z",
    "n": 0
@@ -200,11 +209,6 @@
    "at": "2026-12-06T07:54:45Z",
    "n": 0,
    "mode": "backfill"
-  },
-  {
-   "at": "2026-12-06T07:49:34Z",
-   "n": 10492,
-   "mode": "initial"
   }
  ],
  "top5": {
