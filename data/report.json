@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-21T07:04:15Z",
+ "generated": "2026-12-21T19:04:12Z",
  "per_channel": {
   "ao": {
    "excluded-word": 2151,
@@ -19,14 +19,14 @@
   "rg": {
    "excluded-word": 474,
    "no-match": 235,
-   "ok": 539,
+   "ok": 540,
    "too-old": 19,
    "too-short": 217
   },
   "tennistv": {
    "excluded-word": 285,
    "no-match": 658,
-   "ok": 5470,
+   "ok": 5471,
    "too-old": 102,
    "too-short": 58,
    "vs-unresolved": 8
