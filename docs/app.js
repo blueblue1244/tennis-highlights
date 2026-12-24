@@ -643,7 +643,9 @@ const gridItem = (vs) => (vs.length > 1 ? matchGroup(vs) : card(vs[0]));
 const matchOf = (v) => (v._g ? VIDEOS.filter((x) => x._g === v._g) : [v]);
 
 // swipe rail (all screen sizes): one card sits at the left edge, snap scrolling brings the next one
-const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+// true only while a video (not the whole page) is fullscreen
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+const isFullscreen = () => { const el = fsElement(); return !!el && el !== document.documentElement; };
 function applyRail(group, at) {
   const track = group.querySelector('.mg-track');
   const slides = [...track.children];
@@ -1275,6 +1277,29 @@ function markWatched(id) {
   saveIdSet('ttv:watched', WATCHED);
   document.querySelectorAll(`.card[data-id="${CSS.escape(id)}"]`).forEach((c) => c.classList.add('is-watched'));
 }
+/* ------------------------------------------------------------ card tap → video fullscreen (phones, tablets) */
+// iPhone Safari cannot put an element in fullscreen: there the video plays in iOS's own fullscreen player (playsinline=0)
+const CAN_EL_FS = !!(Element.prototype.requestFullscreen || Element.prototype.webkitRequestFullscreen);
+const IOS_NATIVE_FS = IS_IOS && !CAN_EL_FS;
+// Android: the player fills the screen and turns sideways. iPad: fills the screen (turning is up to the person).
+function videoFullscreen(frame) {
+  if (!IS_MOBILE || !CAN_EL_FS) return;
+  const req = frame.requestFullscreen || frame.webkitRequestFullscreen;
+  Promise.resolve(req.call(frame, { navigationUI: 'hide' }))
+    .then(() => (screen.orientation && screen.orientation.lock ? screen.orientation.lock('landscape') : null))
+    .catch(() => { /* not allowed here (in-app browser): the video keeps playing in the card */ });
+}
+// leaving fullscreen (back button, player button): back to portrait, the video keeps playing in its card
+function bindVideoFullscreen() {
+  for (const type of ['fullscreenchange', 'webkitfullscreenchange']) {
+    document.addEventListener(type, () => {
+      if (fsElement()) return;
+      try { screen.orientation?.unlock?.(); } catch (err) { /* not supported */ }
+      const card = S.playing?.closest('.card');
+      if (card) setTimeout(() => card.scrollIntoView({ block: 'center', inline: 'nearest' }), 350);
+    });
+  }
+}
 function play(media) {
   const cardEl = media.closest('.card');
   const id = cardEl.dataset.id;
@@ -1290,11 +1315,12 @@ function play(media) {
   const nextBtn = cardEl.querySelector('[data-playstep="1"]');
   if (prevBtn) prevBtn.disabled = idx <= 0;
   if (nextBtn) nextBtn.disabled = idx < 0 || idx >= cards.length - 1;
-  media.innerHTML = `<span class="spin" aria-hidden="true"></span><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1" title="YouTube 영상: ${esc(v ? v.t : '')}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  media.innerHTML = `<span class="spin" aria-hidden="true"></span><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=${IOS_NATIVE_FS ? 0 : 1}" title="YouTube 영상: ${esc(v ? v.t : '')}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   const frame = media.querySelector('iframe');
   frame.addEventListener('load', () => media.classList.remove('loading'), { once: true });
   frame.focus({ preventScroll: true });
   S.playing = media;
+  videoFullscreen(frame);
 }
 function openInApp(e, a) {
   if (!IS_IOS) return;
@@ -1880,7 +1906,9 @@ function startInstall() {
 function bindMoreMenu() {
   let embedSaved = false;
   try { embedSaved = localStorage.getItem('embed') === '1'; } catch (err) { /* private mode */ }
-  document.body.classList.toggle('embed', embedSaved);
+  // phones and tablets always play a tapped card here, in fullscreen: the 바로보기 setting is for computers
+  document.body.classList.toggle('embed', IS_MOBILE || embedSaved);
+  if (IS_MOBILE) $('#embed-toggle-btn').hidden = true;
   $('#push-toggle').addEventListener('click', togglePush);
   $('#embed-toggle-btn').addEventListener('click', () => setEmbed(!document.body.classList.contains('embed')));
   $('#theme-toggle').addEventListener('click', () => {
@@ -2200,6 +2228,7 @@ parseHash();
 // a shared link that searches or filters opens with the 찾기 panel showing what is applied
 S.findOpen = isFiltered();
 bind();
+bindVideoFullscreen();
 renderLastUpdate();
 render();
 load();
