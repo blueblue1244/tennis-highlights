@@ -39,6 +39,9 @@ const UA = navigator.userAgent;
 const IS_ANDROID = /Android/i.test(UA);
 const IS_IOS = /iPhone|iPad|iPod/i.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const IS_MOBILE = IS_ANDROID || IS_IOS;
+// in-app browsers (KakaoTalk, NAVER, Instagram, Android WebView …): element fullscreen is unreliable there
+const IS_INAPP = /KAKAOTALK|NAVER|Line\/|FBAN|FBAV|Instagram|DaumApps|; wv\)/i.test(UA);
+const IN_APP_NO_FS = IS_INAPP;
 const PHONE_MQ = matchMedia('(max-width: 600px)');
 
 const S = {
@@ -1277,44 +1280,111 @@ function markWatched(id) {
   saveIdSet('ttv:watched', WATCHED);
   document.querySelectorAll(`.card[data-id="${CSS.escape(id)}"]`).forEach((c) => c.classList.add('is-watched'));
 }
-/* ------------------------------------------------------------ card tap → video fullscreen (phones, tablets) */
+/* ------------------------------------------------------------ card tap → fullscreen player (phones, tablets) */
 // iPhone Safari cannot put an element in fullscreen: there the video plays in iOS's own fullscreen player (playsinline=0)
 const CAN_EL_FS = !!(Element.prototype.requestFullscreen || Element.prototype.webkitRequestFullscreen);
 const IOS_NATIVE_FS = IS_IOS && !CAN_EL_FS;
-// The card's player box (video + a small bar) fills the screen, turned sideways by default.
-// The bar turns the screen between landscape and portrait and leaves fullscreen.
-// Android: everything works. iPad: fullscreen only, so the turn button hides. iPhone: iOS's own player (no bar).
+// Custom fullscreen (our own rotate/exit icons over a fullscreen .media box) is used only where it is reliable:
+// Android outside in-app browsers. iOS, computers, in-app browsers and any environment whose fullscreen request
+// fails fall back to YouTube's own fullscreen button (fs=1) so that fullscreen is never lost.
+let customFsBlocked = false;
+const useCustomFs = () => IS_ANDROID && CAN_EL_FS && !IN_APP_NO_FS && !customFsBlocked;
 const ROTATE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="13" height="13" rx="2"/><path d="M13 3a8 8 0 0 1 8 8"/><path d="M21 7v4h-4"/></svg>';
 const FS_EXIT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"/></svg>';
+const FS_ENTER_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+// icons only (no text): the label lives in aria-label/title
 const FS_BAR = `<div class="fs-bar">
-    <button type="button" class="fs-btn" data-fsrot aria-label="세로로 돌리기">${ROTATE_ICON}<span class="fs-label">세로로<br>돌리기</span></button>
-    <button type="button" class="fs-btn" data-fsexit aria-label="전체화면 나가기">${FS_EXIT_ICON}<span>나가기</span></button>
+    <button type="button" class="fs-btn" data-fsrot aria-label="세로로 돌리기" title="세로로 돌리기">${ROTATE_ICON}</button>
+    <button type="button" class="fs-btn" data-fsexit aria-label="전체화면 나가기" title="전체화면 나가기">${FS_EXIT_ICON}</button>
   </div>`;
+// fullscreen button on the inline player (bottom-right of the video) shown after leaving fullscreen
+const FS_ENTER = `<button type="button" class="fs-enter" data-fsenter aria-label="전체화면" title="전체화면">${FS_ENTER_ICON}</button>`;
 let fsOrient = 'landscape';
+let fsPending = null;
+let fsPendingTimer = 0;
 const lockOrientation = (o) => (screen.orientation && screen.orientation.lock ? screen.orientation.lock(o) : Promise.reject(new Error('no lock')));
+const screenIsPortrait = () => {
+  const t = screen.orientation && screen.orientation.type;
+  return t ? /^portrait/i.test(t) : innerHeight >= innerWidth;
+};
+function embedSrc(id, customFs) {
+  return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=${IOS_NATIVE_FS ? 0 : 1}&fs=${customFs ? 0 : 1}`;
+}
 function syncRotBtn(media) {
-  const btn = media.querySelector('[data-fsrot]');
+  const btn = media && media.querySelector ? media.querySelector('[data-fsrot]') : null;
   if (!btn) return;
   const toLandscape = fsOrient === 'portrait';
-  btn.querySelector('.fs-label').innerHTML = toLandscape ? '가로로<br>돌리기' : '세로로<br>돌리기';
-  btn.setAttribute('aria-label', toLandscape ? '가로로 돌리기' : '세로로 돌리기');
+  const label = toLandscape ? '가로로 돌리기' : '세로로 돌리기';
+  btn.setAttribute('aria-label', label);
+  btn.setAttribute('title', label);
+  btn.classList.toggle('is-portrait', toLandscape);
+}
+function syncFsOrient(media) {
+  fsOrient = screenIsPortrait() ? 'portrait' : 'landscape';
+  syncRotBtn(media);
+}
+// element fullscreen did not work here (webview / PWA restriction): remember it for this session,
+// put YouTube's own fullscreen button back (fs=0 → fs=1) and drop our controls
+function customFsFallback(media) {
+  if (customFsBlocked) return;
+  customFsBlocked = true;
+  fsPending = null;
+  clearTimeout(fsPendingTimer);
+  const leave = document.exitFullscreen || document.webkitExitFullscreen;
+  try { if (fsElement() && leave) Promise.resolve(leave.call(document)).catch(() => {}); } catch (err) { /* ignore */ }
+  const active = S.playing && S.playing.isConnected ? S.playing : media;
+  if (!active) return;
+  active.querySelectorAll('.fs-bar, .fs-enter').forEach((el) => el.remove());
+  const frame = active.querySelector('iframe');
+  const id = active.closest('.card')?.dataset.id;
+  if (frame && id) {
+    active.classList.add('loading');
+    frame.addEventListener('load', () => active.classList.remove('loading'), { once: true });
+    frame.src = embedSrc(id, false);
+  }
+}
+function settleFsEntry(media) {
+  if (fsPending !== media) return;
+  fsPending = null;
+  clearTimeout(fsPendingTimer);
+  syncFsOrient(media);
+  lockOrientation('landscape').catch(() => {
+    // this browser cannot turn the screen: only the turn button goes, exit stays
+    const btn = media.querySelector('[data-fsrot]');
+    if (btn) btn.hidden = true;
+  });
 }
 function videoFullscreen(media) {
-  if (!IS_MOBILE || !CAN_EL_FS) return;
+  if (!useCustomFs()) return false;
   const req = media.requestFullscreen || media.webkitRequestFullscreen;
+  if (!req) { customFsFallback(media); return false; }
   fsOrient = 'landscape';
+  const rot = media.querySelector('[data-fsrot]');
+  if (rot) rot.hidden = false;
   syncRotBtn(media);
-  Promise.resolve(req.call(media, { navigationUI: 'hide' }))
-    .then(() => lockOrientation('landscape').catch(() => {
-      // this browser cannot turn the screen (iPad, some in-app browsers): no turn button
-      const btn = media.querySelector('[data-fsrot]');
-      if (btn) btn.hidden = true;
-    }))
-    .catch(() => { /* fullscreen not allowed here (in-app browser): the video keeps playing in the card */ });
+  clearTimeout(fsPendingTimer);
+  fsPending = media;
+  fsPendingTimer = setTimeout(() => {
+    // the request neither entered fullscreen nor rejected: treat element fullscreen as unavailable
+    if (fsPending === media && fsElement() !== media) customFsFallback(media);
+  }, 900);
+  let ret;
+  try {
+    ret = req.call(media, { navigationUI: 'hide' });
+  } catch (err) {
+    customFsFallback(media);
+    return false;
+  }
+  Promise.resolve(ret).then(
+    () => { if (fsElement() === media) settleFsEntry(media); },
+    () => customFsFallback(media),
+  );
+  return true;
 }
 function bindFsBar(media) {
   const rot = media.querySelector('[data-fsrot]');
   const exit = media.querySelector('[data-fsexit]');
+  const enter = media.querySelector('[data-fsenter]');
   rot?.addEventListener('click', (e) => {
     e.stopPropagation();
     const next = fsOrient === 'landscape' ? 'portrait' : 'landscape';
@@ -1325,17 +1395,38 @@ function bindFsBar(media) {
     const leave = document.exitFullscreen || document.webkitExitFullscreen;
     if (leave && fsElement()) Promise.resolve(leave.call(document)).catch(() => {});
   });
+  enter?.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    videoFullscreen(media);
+  });
 }
-// leaving fullscreen (back button, player button): back to portrait, the video keeps playing in its card
+// entering / leaving fullscreen and turning the screen: keep the bar state and the turn label in step
 function bindVideoFullscreen() {
   for (const type of ['fullscreenchange', 'webkitfullscreenchange']) {
     document.addEventListener(type, () => {
-      if (fsElement()) return;
+      const el = fsElement();
+      if (el) {
+        if (S.playing && el === S.playing) {
+          if (fsPending === S.playing) settleFsEntry(S.playing);
+          else syncFsOrient(S.playing);
+        }
+        return;
+      }
+      if (fsPending) { fsPending = null; clearTimeout(fsPendingTimer); }
       try { screen.orientation?.unlock?.(); } catch (err) { /* not supported */ }
+      fsOrient = 'landscape';
+      if (S.playing) syncRotBtn(S.playing);
       const card = S.playing?.closest('.card');
       if (card) setTimeout(() => card.scrollIntoView({ block: 'center', inline: 'nearest' }), 350);
     });
   }
+  const onTurn = () => {
+    const el = fsElement();
+    if (el && S.playing && el === S.playing) syncFsOrient(S.playing);
+  };
+  window.addEventListener('orientationchange', onTurn);
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', onTurn);
 }
 function play(media) {
   const cardEl = media.closest('.card');
@@ -1352,13 +1443,14 @@ function play(media) {
   const nextBtn = cardEl.querySelector('[data-playstep="1"]');
   if (prevBtn) prevBtn.disabled = idx <= 0;
   if (nextBtn) nextBtn.disabled = idx < 0 || idx >= cards.length - 1;
-  media.innerHTML = `<span class="spin" aria-hidden="true"></span>${IS_MOBILE && CAN_EL_FS ? FS_BAR : ''}<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=${IOS_NATIVE_FS ? 0 : 1}" title="YouTube 영상: ${esc(v ? v.t : '')}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  const customFs = useCustomFs();
+  media.innerHTML = `<span class="spin" aria-hidden="true"></span>${customFs ? FS_BAR + FS_ENTER : ''}<iframe src="${embedSrc(id, customFs)}" title="YouTube 영상: ${esc(v ? v.t : '')}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   const frame = media.querySelector('iframe');
   frame.addEventListener('load', () => media.classList.remove('loading'), { once: true });
   frame.focus({ preventScroll: true });
   S.playing = media;
   bindFsBar(media);
-  videoFullscreen(media);
+  if (customFs) videoFullscreen(media);
 }
 function openInApp(e, a) {
   if (!IS_IOS) return;

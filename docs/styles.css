@@ -725,29 +725,60 @@ body.embed .play { display: grid; }
 .play-nav button:disabled { opacity: .4; cursor: not-allowed; }
 
 /* ------------------------------------------------------------ card tap → fullscreen player (phones, tablets) */
-/* the bar only shows while the player box is fullscreen; it sits beside the video (landscape) or under it (portrait), never on top */
+/* Custom fullscreen (Android): translucent icon buttons float over the video, so no black bar takes space.
+   .fs-bar only shows while the player box is fullscreen; .fs-enter only on the inline player.
+   :fullscreen and the -webkit- prefix are kept in separate rules so an old engine still reads its own one. */
 .fs-bar { display: none; }
-.media:fullscreen { aspect-ratio: auto; width: 100vw; height: 100vh; background: #000; display: flex; flex-direction: row; }
-.media:fullscreen iframe { position: static; flex: 1 1 auto; min-width: 0; min-height: 0; width: auto; height: 100%; }
+.fs-enter { display: none; }
+.media.playing .fs-enter {
+  display: inline-flex; align-items: center; justify-content: center;
+  position: absolute; z-index: 6;
+  right: calc(10px + env(safe-area-inset-right, 0px));
+  bottom: calc(54px + env(safe-area-inset-bottom, 0px));
+  width: 44px; height: 44px; padding: 0; border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .2); background: rgba(0, 0, 0, .45); color: #fff;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  cursor: pointer; touch-action: manipulation;
+}
+.media.loading .fs-enter { display: none; }
+.fs-enter:active { background: rgba(0, 0, 0, .66); }
+.fs-enter svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.media:fullscreen { aspect-ratio: auto; width: 100vw; height: 100vh; background: #000; display: block; }
+.media:-webkit-full-screen { aspect-ratio: auto; width: 100vw; height: 100vh; background: #000; display: block; }
 .media:fullscreen .spin { left: calc(50% - 34px); }
+.media:-webkit-full-screen .spin { left: calc(50% - 34px); }
+.media:fullscreen .fs-enter { display: none; }
+.media:-webkit-full-screen .fs-enter { display: none; }
 .media:fullscreen .fs-bar {
-  display: flex; flex: none; order: 2; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  width: calc(68px + env(safe-area-inset-right)); padding-right: env(safe-area-inset-right);
+  display: flex; position: absolute; z-index: 20; pointer-events: none;
+  flex-direction: column; align-items: center; gap: 10px;
+  right: calc(8px + env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%);
+}
+.media:-webkit-full-screen .fs-bar {
+  display: flex; position: absolute; z-index: 20; pointer-events: none;
+  flex-direction: column; align-items: center; gap: 10px;
+  right: calc(8px + env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%);
 }
 .fs-btn {
-  display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 56px; padding: 10px 6px;
-  border: 0; border-radius: 12px; background: rgba(255, 255, 255, .14); color: #fff;
-  font: 600 11px/1.25 inherit; text-align: center; cursor: pointer;
+  pointer-events: auto; display: flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; padding: 0; border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .22); background: rgba(0, 0, 0, .45); color: #fff;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  cursor: pointer; touch-action: manipulation;
 }
-.fs-btn:active { background: rgba(255, 255, 255, .26); }
+.fs-btn:active { background: rgba(0, 0, 0, .66); }
 .fs-btn[hidden] { display: none; }
-.fs-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fs-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s ease; }
+.fs-btn.is-portrait svg { transform: rotate(90deg); }
 @media (orientation: portrait) {
-  .media:fullscreen { flex-direction: column; }
-  .media:fullscreen iframe { width: 100%; height: auto; }
   .media:fullscreen .spin { left: 50%; top: calc(50% - 52px); }
+  .media:-webkit-full-screen .spin { left: 50%; top: calc(50% - 52px); }
   .media:fullscreen .fs-bar {
-    flex-direction: row; gap: 20px; width: 100%; height: calc(104px + env(safe-area-inset-bottom));
-    padding: 0 0 env(safe-area-inset-bottom);
+    flex-direction: row; gap: 14px; top: auto; right: 50%;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px)); transform: translateX(50%);
+  }
+  .media:-webkit-full-screen .fs-bar {
+    flex-direction: row; gap: 14px; top: auto; right: 50%;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px)); transform: translateX(50%);
   }
 }
