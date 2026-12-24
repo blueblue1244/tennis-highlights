@@ -723,3 +723,31 @@ body.embed .play { display: grid; }
 .play-nav button { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: var(--size-meta); font-weight: 600; cursor: pointer; }
 .play-nav button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .play-nav button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* ------------------------------------------------------------ card tap → fullscreen player (phones, tablets) */
+/* the bar only shows while the player box is fullscreen; it sits beside the video (landscape) or under it (portrait), never on top */
+.fs-bar { display: none; }
+.media:fullscreen { aspect-ratio: auto; width: 100vw; height: 100vh; background: #000; display: flex; flex-direction: row; }
+.media:fullscreen iframe { position: static; flex: 1 1 auto; min-width: 0; min-height: 0; width: auto; height: 100%; }
+.media:fullscreen .spin { left: calc(50% - 34px); }
+.media:fullscreen .fs-bar {
+  display: flex; flex: none; order: 2; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  width: calc(68px + env(safe-area-inset-right)); padding-right: env(safe-area-inset-right);
+}
+.fs-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 56px; padding: 10px 6px;
+  border: 0; border-radius: 12px; background: rgba(255, 255, 255, .14); color: #fff;
+  font: 600 11px/1.25 inherit; text-align: center; cursor: pointer;
+}
+.fs-btn:active { background: rgba(255, 255, 255, .26); }
+.fs-btn[hidden] { display: none; }
+.fs-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (orientation: portrait) {
+  .media:fullscreen { flex-direction: column; }
+  .media:fullscreen iframe { width: 100%; height: auto; }
+  .media:fullscreen .spin { left: 50%; top: calc(50% - 52px); }
+  .media:fullscreen .fs-bar {
+    flex-direction: row; gap: 20px; width: 100%; height: calc(104px + env(safe-area-inset-bottom));
+    padding: 0 0 env(safe-area-inset-bottom);
+  }
+}
