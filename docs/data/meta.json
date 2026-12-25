@@ -1,11 +1,15 @@
 {
- "updated": "2026-12-24T19:04:16Z",
- "added": 1,
+ "updated": "2026-12-25T07:02:59Z",
+ "added": 0,
  "total": 22186,
- "version": "0f338b13d5b0",
+ "version": "c40d611a9810",
  "source": "YouTube Data API",
  "warnings": [],
  "updates": [
+  {
+   "at": "2026-12-25T07:02:59Z",
+   "n": 0
+  },
   {
    "at": "2026-12-24T19:04:16Z",
    "n": 1,
@@ -202,10 +206,6 @@
     "rpMhxnq-9ng",
     "Fqj7-Ywalrs"
    ]
-  },
-  {
-   "at": "2026-12-10T09:15:23Z",
-   "n": 0
   }
  ],
  "top5": {
