@@ -1,9 +1,9 @@
 {
- "generated": "2026-12-27T07:02:50Z",
+ "generated": "2026-12-27T19:05:06Z",
  "per_channel": {
   "ao": {
    "excluded-word": 2151,
-   "no-match": 897,
+   "no-match": 898,
    "ok": 4877,
    "too-old": 195,
    "too-short": 333,
@@ -12,12 +12,12 @@
   "ena": {
    "excluded-word": 142,
    "no-match": 11,
-   "not-tennis": 907,
+   "not-tennis": 908,
    "ok": 32,
    "vs-unresolved": 1
   },
   "rg": {
-   "excluded-word": 474,
+   "excluded-word": 475,
    "no-match": 237,
    "ok": 540,
    "too-old": 19,
@@ -26,7 +26,7 @@
   "tennistv": {
    "excluded-word": 285,
    "no-match": 658,
-   "ok": 5477,
+   "ok": 5479,
    "too-old": 102,
    "too-short": 58,
    "vs-unresolved": 8
@@ -41,7 +41,7 @@
   },
   "usopen": {
    "excluded-word": 1465,
-   "no-match": 781,
+   "no-match": 782,
    "ok": 4168,
    "too-old": 122,
    "too-short": 300,
