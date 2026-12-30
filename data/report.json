@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-29T19:07:04Z",
+ "generated": "2026-12-30T07:03:16Z",
  "per_channel": {
   "ao": {
    "excluded-word": 2153,
@@ -12,7 +12,7 @@
   "ena": {
    "excluded-word": 142,
    "no-match": 11,
-   "not-tennis": 909,
+   "not-tennis": 910,
    "ok": 32,
    "vs-unresolved": 1
   },
@@ -34,7 +34,7 @@
   "tvn": {
    "excluded-word": 150,
    "no-match": 98,
-   "not-tennis": 4918,
+   "not-tennis": 4919,
    "ok": 1473,
    "too-short": 16,
    "vs-unresolved": 65
