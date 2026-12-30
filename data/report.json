@@ -1,10 +1,10 @@
 {
- "generated": "2026-12-30T07:03:16Z",
+ "generated": "2026-12-30T19:04:31Z",
  "per_channel": {
   "ao": {
    "excluded-word": 2153,
    "no-match": 897,
-   "ok": 4877,
+   "ok": 4878,
    "too-old": 195,
    "too-short": 333,
    "vs-unresolved": 2
@@ -26,7 +26,7 @@
   "tennistv": {
    "excluded-word": 285,
    "no-match": 659,
-   "ok": 5481,
+   "ok": 5483,
    "too-old": 102,
    "too-short": 58,
    "vs-unresolved": 8
@@ -34,7 +34,7 @@
   "tvn": {
    "excluded-word": 150,
    "no-match": 98,
-   "not-tennis": 4919,
+   "not-tennis": 4920,
    "ok": 1473,
    "too-short": 16,
    "vs-unresolved": 65
@@ -58,7 +58,7 @@
   "wta": {
    "excluded-word": 53,
    "no-match": 371,
-   "ok": 4807,
+   "ok": 4808,
    "too-short": 20,
    "vs-unresolved": 1
   }
