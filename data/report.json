@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-31T19:04:42Z",
+ "generated": "2027-01-01T07:02:59Z",
  "per_channel": {
   "ao": {
    "excluded-word": 2153,
@@ -57,7 +57,7 @@
   },
   "wta": {
    "excluded-word": 53,
-   "no-match": 371,
+   "no-match": 372,
    "ok": 4808,
    "too-short": 20,
    "vs-unresolved": 1
@@ -5704,6 +5704,11 @@
    {
     "id": "YsnogFIW3xA",
     "t": "Let the 2026 season begin.",
+    "why": "no-match"
+   },
+   {
+    "id": "Se4PRZtO7pQ",
+    "t": "Brisbane AWAITS 👊 | WTA 2027",
     "why": "no-match"
    }
   ],
