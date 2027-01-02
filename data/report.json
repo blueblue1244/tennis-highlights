@@ -1,19 +1,19 @@
 {
- "generated": "2027-01-02T07:04:26Z",
+ "generated": "2027-01-02T19:04:30Z",
  "per_channel": {
   "ao": {
    "excluded-word": 2153,
    "no-match": 897,
    "ok": 4879,
-   "too-old": 195,
+   "too-old": 196,
    "too-short": 333,
    "vs-unresolved": 2
   },
   "ena": {
    "excluded-word": 142,
    "no-match": 11,
-   "not-tennis": 910,
-   "ok": 38,
+   "not-tennis": 911,
+   "ok": 39,
    "vs-unresolved": 1
   },
   "rg": {
@@ -26,7 +26,7 @@
   "tennistv": {
    "excluded-word": 285,
    "no-match": 659,
-   "ok": 5487,
+   "ok": 5493,
    "too-old": 102,
    "too-short": 58,
    "vs-unresolved": 8

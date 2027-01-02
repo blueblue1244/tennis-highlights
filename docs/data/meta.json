@@ -1,13 +1,26 @@
 {
- "updated": "2027-01-02T07:04:26Z",
- "added": 10,
- "total": 22214,
- "version": "54fbce06ab6a",
+ "updated": "2027-01-02T19:04:30Z",
+ "added": 7,
+ "total": 22221,
+ "version": "18ca1dc609f9",
  "source": "YouTube Data API",
  "warnings": [
   "ATP 랭킹을 가져오지 못해 이전 값을 유지"
  ],
  "updates": [
+  {
+   "at": "2027-01-02T19:04:30Z",
+   "n": 7,
+   "ids": [
+    "ajk6vCV1TFY",
+    "ZcZjBv5fh-I",
+    "9LUDQ48aaSY",
+    "FEMBtmtcEm8",
+    "ci26FrUvqww",
+    "OUZviAKHJmc",
+    "4PYzjCZaP_k"
+   ]
+  },
   {
    "at": "2027-01-02T07:04:26Z",
    "n": 10,
@@ -195,14 +208,6 @@
   {
    "at": "2026-12-19T07:03:10Z",
    "n": 0
-  },
-  {
-   "at": "2026-12-18T19:06:48Z",
-   "n": 2,
-   "ids": [
-    "wocXhnCLFQw",
-    "oB7I34IV_gU"
-   ]
   }
  ],
  "top5": {
