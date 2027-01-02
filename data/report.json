@@ -1,5 +1,5 @@
 {
- "generated": "2027-01-01T19:04:02Z",
+ "generated": "2027-01-02T07:04:26Z",
  "per_channel": {
   "ao": {
    "excluded-word": 2153,
@@ -13,7 +13,7 @@
    "excluded-word": 142,
    "no-match": 11,
    "not-tennis": 910,
-   "ok": 32,
+   "ok": 38,
    "vs-unresolved": 1
   },
   "rg": {
@@ -26,7 +26,7 @@
   "tennistv": {
    "excluded-word": 285,
    "no-match": 659,
-   "ok": 5486,
+   "ok": 5487,
    "too-old": 102,
    "too-short": 58,
    "vs-unresolved": 8
@@ -58,7 +58,7 @@
   "wta": {
    "excluded-word": 53,
    "no-match": 372,
-   "ok": 4808,
+   "ok": 4811,
    "too-short": 20,
    "vs-unresolved": 1
   }
